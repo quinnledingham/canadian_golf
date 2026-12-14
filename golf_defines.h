@@ -40,14 +40,4 @@ typedef double float64;
 #define Y_AXIS { 0, 1, 0 }
 #define Z_AXIS { 0, 0, 1 }
 
-// Log Categories
-enum {
-  GOLFO_SDL = SDL_LOG_CATEGORY_CUSTOM,
-  GOLFO_APP,
-  GOLFO_VULKAN,
-};
-
-#define app_log(fmt, ...) SDL_Log("(app) " fmt, ##__VA_ARGS__)
-#define app_log_error(fmt, ...) SDL_LogError(GOLFO_APP, "(app) " fmt, ##__VA_ARGS__)
-
 #endif // DEFINES_H

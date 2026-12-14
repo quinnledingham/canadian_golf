@@ -22,14 +22,19 @@ if errorlevel 1 exit /b 1
 :have_cl
 if not exist build mkdir build
 
-:: C4201 (nameless struct/union) is how the math types are written
-set CF=/nologo /std:c++20 /W4 /WX /wd4201 /Zi /MD /GR- /EHs-c- /DDEBUG /D_CRT_SECURE_NO_WARNINGS
+:: C4201 (nameless struct/union) is how the math types are written.
+:: C4505 (unused static function) is expected when everything is one translation unit.
+set CF=/nologo /std:c++20 /W4 /WX /wd4201 /wd4505 /Zi /MD /GR- /EHs-c- /DDEBUG /D_CRT_SECURE_NO_WARNINGS
 set INCLUDES=/external:W0 /external:I ..\%SDL_SDK%\include /external:I ..\%VK_HEADERS%\include
 set LF=/INCREMENTAL:NO /SUBSYSTEM:CONSOLE ..\%SDL_SDK%\lib\x64\SDL3.lib
 
 pushd build
 cl %CF% %INCLUDES% ..\golf_main.cpp /Fe:golf.exe /link %LF%
 set BUILD_RESULT=%errorlevel%
+if %BUILD_RESULT%==0 (
+  cl %CF% /O2 ..\golf_test.cpp /Fe:golf_test.exe /link /INCREMENTAL:NO /SUBSYSTEM:CONSOLE
+  call set BUILD_RESULT=%%errorlevel%%
+)
 popd
 if not %BUILD_RESULT%==0 exit /b %BUILD_RESULT%
 

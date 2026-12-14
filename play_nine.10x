@@ -99,6 +99,18 @@
 				<Path>golf_vulkan.h</Path>
 			</File>
 			<File>
+				<Path>golf_bot.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_game.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_game.h</Path>
+			</File>
+			<File>
+				<Path>golf_test.cpp</Path>
+			</File>
+			<File>
 				<Path>todo.txt</Path>
 			</File>
 			<Folder>

@@ -1,0 +1,623 @@
+// golf_test.exe: checks the rules and bots. Built from the game core alone.
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "golf_defines.h"
+#include "golf_game.h"
+
+#include "golf_game.cpp"
+#include "golf_bot.cpp"
+
+global u32 checks_run;
+global u32 checks_failed;
+
+#define CHECK(condition) check((condition), #condition, __FILE__, __LINE__)
+
+internal bool8
+check(bool8 passed, const char *condition, const char *file, int line) {
+  checks_run++;
+  if (!passed) {
+    checks_failed++;
+    if (checks_failed <= 20) // one broken rule can fail millions of times
+      printf("%s(%d): FAILED %s\n", file, line, condition);
+  }
+  return passed;
+}
+
+// for checks inside the game loops, so the count stays meaningful
+#define EXPECT(condition) ((condition) ? true : check(false, #condition, __FILE__, __LINE__))
+
+//
+// Scoring
+//
+
+#define SCORE(a, b, c, d, e, f, g, h) score_of(a, b, c, d, e, f, g, h)
+
+internal s32
+score_of(s32 a, s32 b, s32 c, s32 d, s32 e, s32 f, s32 g, s32 h) {
+  s32 values[HAND_SIZE] = { a, b, c, d, e, f, g, h };
+  return golf_score_values(values);
+}
+
+internal void
+test_scoring() {
+  // The six "Shaving Off Strokes" diagrams from the manual. The cards the manual
+  // does not show are filled with ones that match nothing, and subtracted.
+
+  // Matching Two-cards: a column of 6s
+  CHECK(SCORE(1, 6, 2, 3,
+              4, 6, 5, 7) == (1 + 2 + 3) + (4 + 5 + 7) + 0);
+  // Matching Four-cards: 7s in two columns, -10
+  CHECK(SCORE(7, 1, 7, 2,
+              7, 3, 7, 4) == (1 + 2) + (3 + 4) - 10);
+  // Matching Six-cards: 11s in three columns, -15
+  CHECK(SCORE(11, 11, 1, 11,
+              11, 11, 2, 11) == 1 + 2 - 15);
+  // Matching Eight-cards: 3s in all four columns, -20
+  CHECK(SCORE(3, 3, 3, 3,
+              3, 3, 3, 3) == -20);
+  // Hole-in-One Exception: a column of -5s still counts -10
+  CHECK(SCORE(1, 2, -5, 3,
+              4, 6, -5, 7) == (1 + 2 + 3) + (4 + 6 + 7) - 10);
+  // Four Hole-in-One Bonus: two columns of -5s, -30
+  CHECK(SCORE(1, -5, 2, -5,
+              3, -5, 4, -5) == (1 + 2) + (3 + 4) - 30);
+
+  // no columns match, rows do not count
+  CHECK(SCORE(12, 12, 12, 12,
+              0, 0, 0, 0) == 48);
+  // two different pairs earn no bonus
+  CHECK(SCORE(4, 9, 1, 2,
+              4, 9, 3, 5) == 11);
+  // two bonuses at once
+  CHECK(SCORE(4, 9, 4, 9,
+              4, 9, 4, 9) == -20);
+  // unmatched Hole-in-Ones just count
+  CHECK(SCORE(-5, -5, -5, -5,
+              0, 1, 2, 3) == -14);
+}
+
+//
+// Rules
+//
+
+internal Golf_Game
+new_game(u32 players, u64 seed, u32 holes, Game_Events *events) {
+  Golf_Game game = {};
+  for (u32 i = 0; i < players; i++) {
+    game_add_seat(&game, SEAT_BOT, "Bot");
+  }
+  game_start(&game, seed, holes, events);
+  return game;
+}
+
+// every card of the deck is in exactly one place
+internal bool8
+cards_conserved(const Golf_Game *game) {
+  u8 seen[DECK_SIZE] = {};
+  u32 total = 0;
+
+  for (u32 i = 0; i < MAX_SEATS; i++) {
+    if (game->seats[i].kind == SEAT_EMPTY)
+      continue;
+    for (u32 c = 0; c < HAND_SIZE; c++) {
+      if (seen[game->seats[i].cards[c]]++)
+        return false;
+      total++;
+    }
+  }
+  for (u32 i = 0; i < game->draw_count; i++, total++) {
+    if (seen[game->draw_pile[i]]++)
+      return false;
+  }
+  for (u32 i = 0; i < game->discard_count; i++, total++) {
+    if (seen[game->discard_pile[i]]++)
+      return false;
+  }
+  if (game->stage == STAGE_SELECT_CARD && game->round != ROUND_HOLE_OVER) {
+    if (seen[game->drawn_card]++)
+      return false;
+    total++;
+  }
+
+  return total == DECK_SIZE;
+}
+
+internal bool8
+apply(Golf_Game *game, u8 kind, u8 card, Game_Events *events) {
+  Move move = { kind, card, game->active_seat };
+  return game_apply(game, move, events);
+}
+
+internal bool8
+flip(Golf_Game *game, u8 seat, u8 card, Game_Events *events) {
+  Move move = { MOVE_FLIP, card, seat };
+  return game_apply(game, move, events);
+}
+
+internal void
+tee_off(Golf_Game *game, Game_Events *events) {
+  for (u8 i = 0; i < MAX_SEATS; i++) {
+    flip(game, i, 0, events);
+    flip(game, i, 1, events);
+  }
+}
+
+// whose move to take next: anyone still teeing off, or the active seat
+internal u8
+pick_mover(const Golf_Game *game, u64 *rng) {
+  if (game->round != ROUND_FLIP)
+    return game->active_seat;
+
+  Move moves[MAX_LEGAL_MOVES];
+  u8 waiting[MAX_SEATS];
+  u32 count = 0;
+  for (u8 i = 0; i < MAX_SEATS; i++) {
+    if (game_legal_moves(game, i, moves))
+      waiting[count++] = i;
+  }
+  return count ? waiting[pcg32_bounded(rng, count)] : game->active_seat;
+}
+
+internal u32
+count_events(const Game_Events *events, u8 kind) {
+  u32 count = 0;
+  for (u32 i = 0; i < events->count; i++) {
+    if (events->events[i].kind == kind)
+      count++;
+  }
+  return count;
+}
+
+internal void
+test_setup() {
+  u32 values[MAX_CARD_VALUE - MIN_CARD_VALUE + 1] = {};
+  for (u32 i = 0; i < DECK_SIZE; i++) {
+    values[golf_card_value((u8)i) - MIN_CARD_VALUE]++;
+  }
+  CHECK(values[0] == 4);
+  for (s32 v = 0; v <= MAX_CARD_VALUE; v++) {
+    CHECK(values[v - MIN_CARD_VALUE] == 8);
+  }
+
+  Golf_Game empty = {};
+  Move moves[MAX_LEGAL_MOVES];
+  CHECK(game_legal_moves(&empty, 0, moves) == 0);
+  CHECK(!game_is_over(&empty));
+
+  Game_Events events;
+  Golf_Game one = {};
+  game_add_seat(&one, SEAT_LOCAL, "Alone");
+  CHECK(!game_start(&one, 1, 9, &events));
+
+  Golf_Game full = {};
+  for (u32 i = 0; i < MAX_SEATS; i++) {
+    CHECK(game_add_seat(&full, SEAT_BOT, "A name much too long to fit in the thirty two bytes") == (s32)i);
+  }
+  CHECK(game_add_seat(&full, SEAT_BOT, "Seventh") == -1);
+  CHECK(strlen(full.seats[0].name) == MAX_NAME_SIZE - 1);
+  CHECK(!game_start(&full, 1, 0, &events));
+  CHECK(!game_start(&full, 1, MAX_HOLES + 1, &events));
+
+  Golf_Game game = new_game(4, 1234, 9, &events);
+  CHECK(game.draw_count == DECK_SIZE - 4 * HAND_SIZE - 1);
+  CHECK(game.discard_count == 1);
+  CHECK(game.round == ROUND_FLIP && game.stage == STAGE_FLIP_CARD);
+  CHECK(game.active_seat == 0);
+  CHECK(cards_conserved(&game));
+  CHECK(count_events(&events, EVENT_DEAL) == 1);
+
+  // the same seed deals the same cards
+  Golf_Game again = new_game(4, 1234, 9, &events);
+  Golf_Game other = new_game(4, 1235, 9, &events);
+  CHECK(memcmp(&game, &again, sizeof(game)) == 0);
+  CHECK(memcmp(&game, &other, sizeof(game)) != 0);
+}
+
+internal void
+test_turns() {
+  Game_Events events;
+  Golf_Game game = new_game(3, 7, 2, &events);
+
+  // teeing off: everyone at once, two cards each and nothing else
+  Move moves[MAX_LEGAL_MOVES];
+  for (u8 i = 0; i < 3; i++) {
+    CHECK(game_legal_moves(&game, i, moves) == HAND_SIZE);
+  }
+  CHECK(game_legal_moves(&game, 3, moves) == 0);
+  CHECK(game_legal_moves(&game, 200, moves) == 0);
+  CHECK(!apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(flip(&game, 2, 2, &events));
+  CHECK(flip(&game, 0, 2, &events));
+  CHECK(!flip(&game, 0, 2, &events));
+  CHECK(flip(&game, 0, 6, &events));
+  CHECK(!flip(&game, 0, 7, &events)); // two is the limit
+  CHECK(flip(&game, 1, 0, &events));
+  CHECK(flip(&game, 2, 3, &events));
+  CHECK(game.round == ROUND_FLIP);
+  CHECK(count_events(&events, EVENT_NEXT_TURN) == 0);
+  CHECK(flip(&game, 1, 1, &events)); // the last one to tee off starts play
+  CHECK(count_events(&events, EVENT_NEXT_TURN) == 1);
+  CHECK(game.round == ROUND_REGULAR && game.stage == STAGE_SELECT_PILE);
+  CHECK(game.active_seat == 0);
+
+  // after that only the active seat can move
+  Move wrong_seat = { MOVE_DRAW_DECK, 0, 1 };
+  Golf_Game before = game;
+  CHECK(!game_apply(&game, wrong_seat, &events));
+  CHECK(events.count == 0);
+  CHECK(memcmp(&game, &before, sizeof(game)) == 0);
+
+  // a card from the discard pile has to be used
+  u8 top = game.discard_pile[game.discard_count - 1];
+  CHECK(apply(&game, MOVE_TAKE_DISCARD, 0, &events));
+  CHECK(!apply(&game, MOVE_DISCARD_DRAWN, 0, &events));
+  CHECK(apply(&game, MOVE_REPLACE, 3, &events));
+  CHECK(game.seats[0].cards[3] == top);
+  CHECK(seat_is_face_up(&game.seats[0], 3));
+  CHECK(game.active_seat == 1);
+
+  // a card from the deck can be thrown away, then one is turned over
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  u8 drawn = game.drawn_card;
+  CHECK(apply(&game, MOVE_DISCARD_DRAWN, 0, &events));
+  CHECK(game.discard_pile[game.discard_count - 1] == drawn);
+  CHECK(game.active_seat == 1);
+  CHECK(!apply(&game, MOVE_SKIP, 0, &events)); // far more than one card face down
+  CHECK(apply(&game, MOVE_FLIP, 7, &events));
+  CHECK(game.active_seat == 2);
+  CHECK(cards_conserved(&game));
+}
+
+internal void
+test_putting_out() {
+  Game_Events events;
+  Golf_Game game = new_game(3, 99, 2, &events);
+  tee_off(&game, &events);
+
+  // seat 0 has one card left face down
+  game.seats[0].face_up = 0x7F;
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(apply(&game, MOVE_DISCARD_DRAWN, 0, &events));
+  CHECK(apply(&game, MOVE_SKIP, 0, &events));
+  CHECK(game.round == ROUND_REGULAR && game.active_seat == 1);
+
+  // seat 1 replaces its last card and puts out
+  game.seats[1].face_up = 0x7F;
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(apply(&game, MOVE_REPLACE, 7, &events));
+  CHECK(game.round == ROUND_FINAL && game.last_turns == 2);
+  CHECK(count_events(&events, EVENT_FINAL_ROUND) == 1);
+  CHECK(game.active_seat == 2);
+
+  // the other two get one turn each, and nothing is revealed until both have had it
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(apply(&game, MOVE_DISCARD_DRAWN, 0, &events));
+  CHECK(apply(&game, MOVE_FLIP, 4, &events));
+  CHECK(game.round == ROUND_FINAL && game.active_seat == 0);
+  CHECK(seat_face_down_count(&game.seats[2]) == HAND_SIZE - 3);
+
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(apply(&game, MOVE_REPLACE, 0, &events));
+  CHECK(game.round == ROUND_HOLE_OVER);
+  CHECK(count_events(&events, EVENT_HOLE_SCORED) == 3);
+  CHECK(count_events(&events, EVENT_GAME_OVER) == 0);
+  for (u32 i = 0; i < 3; i++) {
+    CHECK(game.seats[i].face_up == 0xFF);
+    CHECK(game.seats[i].total == golf_score_hand(game.seats[i].cards));
+    CHECK(game.seats[i].hole_scores[0] == game.seats[i].total);
+  }
+  CHECK(cards_conserved(&game));
+
+  Move moves[MAX_LEGAL_MOVES];
+  CHECK(game_legal_moves(&game, game.active_seat, moves) == 0);
+
+  // the next hole starts one seat along
+  CHECK(!game_is_over(&game));
+  CHECK(game_next_hole(&game, &events));
+  CHECK(game.hole == 1 && game.starting_seat == 1 && game.active_seat == 1);
+  CHECK(game.round == ROUND_FLIP && game.seats[1].face_up == 0);
+  CHECK(!game_next_hole(&game, &events));
+}
+
+internal void
+test_reshuffle() {
+  Game_Events events;
+  Golf_Game game = new_game(2, 5, 1, &events);
+  tee_off(&game, &events);
+
+  // move the whole draw pile onto the discard pile, under its top card
+  u8 top = game.discard_pile[0];
+  u32 moved = game.draw_count;
+  for (u32 i = 0; i < moved; i++) {
+    game.discard_pile[i] = game.draw_pile[i];
+  }
+  game.discard_pile[moved] = top;
+  game.discard_count = (u8)(moved + 1);
+  game.draw_count = 0;
+
+  CHECK(apply(&game, MOVE_DRAW_DECK, 0, &events));
+  CHECK(count_events(&events, EVENT_RESHUFFLE) == 1);
+  CHECK(game.discard_count == 1 && game.discard_pile[0] == top);
+  CHECK(game.draw_count == moved - 1);
+  CHECK(cards_conserved(&game));
+}
+
+internal void
+test_winners() {
+  Golf_Game game = {};
+  for (u32 i = 0; i < 4; i++) {
+    game_add_seat(&game, SEAT_BOT, "Bot");
+  }
+  game.seats[0].total = 12;
+  game.seats[1].total = -3;
+  game.seats[2].total = 12;
+  game.seats[3].total = 40;
+  CHECK(game_winners(&game) == 0x2);
+  game.seats[3].total = -3;
+  CHECK(game_winners(&game) == 0xA);
+}
+
+// six players who have barely turned anything over is the most one move can reveal
+internal void
+test_most_events() {
+  Game_Events events;
+  Golf_Game game = new_game(6, 11, 1, &events);
+  tee_off(&game, &events);
+
+  game.seats[0].face_up = 0x7F;
+  apply(&game, MOVE_DRAW_DECK, 0, &events);
+  apply(&game, MOVE_REPLACE, 7, &events);
+  while (game.round == ROUND_FINAL) {
+    apply(&game, MOVE_DRAW_DECK, 0, &events);
+    apply(&game, MOVE_REPLACE, 0, &events); // already face up, so nothing new is turned over
+  }
+
+  CHECK(game.round == ROUND_HOLE_OVER);
+  CHECK(count_events(&events, EVENT_FLIP) == 5 * 6);
+  CHECK(events.count == 2 + 30 + 6 + 1); // replace, discard, flips, scores, game over
+}
+
+//
+// Bot choices
+//
+
+// a card of this value, the copy'th of the eight
+internal u8
+card_of(s32 value, u32 copy) {
+  if (value == HOLE_IN_ONE)
+    return (u8)(13 * 8 + copy);
+  return (u8)(value * 8 + copy);
+}
+
+// seat 0 to move, holding a deck card, with these cards in hand
+internal Golf_Game
+bot_position(const s32 hand[HAND_SIZE], u8 face_up, const s32 next_hand[HAND_SIZE], u8 next_face_up, s32 drawn) {
+  Game_Events events;
+  Golf_Game game = new_game(2, 1, 1, &events);
+  tee_off(&game, &events);
+  apply(&game, MOVE_DRAW_DECK, 0, &events);
+
+  for (u32 i = 0; i < HAND_SIZE; i++) {
+    game.seats[0].cards[i] = card_of(hand[i], i);
+    game.seats[1].cards[i] = card_of(next_hand[i], i);
+  }
+  game.seats[0].face_up = face_up;
+  game.seats[1].face_up = next_face_up;
+  game.drawn_card = card_of(drawn, 7);
+
+  return game;
+}
+
+internal void
+test_bot_choices() {
+  u64 rng = 1;
+  s32 nothing[HAND_SIZE] = { 1, 1, 1, 1, 2, 2, 2, 2 };
+
+  // completes a column
+  s32 hand[HAND_SIZE] = { 9, 12, 3, 4, 5, 6, 7, 8 };
+  Golf_Game game = bot_position(hand, 0x03, nothing, 0, 9);
+  Move move = bot_choose_move(&game, 0, &rng);
+  CHECK(move.kind == MOVE_REPLACE && move.card == 4);
+
+  // swaps out the highest card
+  game = bot_position(hand, 0x03, nothing, 0, 2);
+  move = bot_choose_move(&game, 0, &rng);
+  CHECK(move.kind == MOVE_REPLACE && move.card == 1);
+
+  // throws away a bad card
+  game = bot_position(hand, 0x03, nothing, 0, 11);
+  move = bot_choose_move(&game, 0, &rng);
+  CHECK(move.kind == MOVE_DISCARD_DRAWN);
+
+  // but not one that completes a column for the next player
+  s32 next[HAND_SIZE] = { 9, 1, 1, 1, 2, 2, 2, 2 };
+  game = bot_position(hand, 0x00, next, 0x01, 9);
+  move = bot_choose_move(&game, 0, &rng);
+  CHECK(move.kind == MOVE_REPLACE);
+}
+
+//
+// Whole games
+//
+
+struct Game_Stats {
+  u64 moves;
+  u64 holes;
+  u64 reshuffles;
+  u64 skips;
+  u32 longest_hole;
+  u32 most_events;
+  s64 total_score;
+  u64 scores;
+};
+
+// Plays one game to the end. Seats in bot_mask play with the bot, the rest at random.
+internal bool8
+play_game(u64 seed, u32 players, u32 holes, u32 bot_mask, Game_Stats *stats) {
+  Game_Events events;
+  Golf_Game game = new_game(players, seed, holes, &events);
+  u64 rng = seed * 31 + 1;
+  u32 hole_moves = 0;
+
+  while (!game_is_over(&game)) {
+    if (game.round == ROUND_HOLE_OVER) {
+      if (!EXPECT(game_next_hole(&game, &events)))
+        return false;
+      hole_moves = 0;
+    }
+
+    u8 seat = pick_mover(&game, &rng);
+    Move moves[MAX_LEGAL_MOVES];
+    u32 count = game_legal_moves(&game, seat, moves);
+    if (!EXPECT(count > 0))
+      return false;
+
+    Move move;
+    if ((bot_mask >> seat) & 1)
+      move = bot_choose_move(&game, seat, &rng);
+    else
+      move = moves[pcg32_bounded(&rng, count)];
+
+    if (!EXPECT(game_apply(&game, move, &events)))
+      return false;
+    if (!EXPECT(cards_conserved(&game)))
+      return false;
+
+    stats->moves++;
+    stats->skips += move.kind == MOVE_SKIP;
+    stats->reshuffles += count_events(&events, EVENT_RESHUFFLE);
+    if (events.count > stats->most_events)
+      stats->most_events = events.count;
+
+    hole_moves++;
+    if (hole_moves > stats->longest_hole)
+      stats->longest_hole = hole_moves;
+    if (!EXPECT(hole_moves < 5000)) // a stuck hole
+      return false;
+
+    if (game.round == ROUND_HOLE_OVER) {
+      stats->holes++;
+      for (u32 i = 0; i < players; i++) {
+        stats->total_score += game.seats[i].hole_scores[game.hole];
+        stats->scores++;
+      }
+    }
+  }
+
+  return EXPECT(game.hole + 1u == holes) && EXPECT(game_winners(&game) != 0);
+}
+
+// swapping cards a bot cannot see must not change what it does
+internal void
+test_bots_do_not_peek() {
+  u64 compared = 0;
+
+  for (u32 g = 0; g < 200; g++) {
+    Game_Events events;
+    Golf_Game game = new_game(2 + g % 5, g + 500, 1, &events);
+    u64 rng = g;
+    u64 shuffle_rng = g * 7 + 3;
+
+    while (game.round != ROUND_HOLE_OVER) {
+      // shuffle the face down cards and the draw pile among themselves
+      Golf_Game blind = game;
+      u8 *hidden[DECK_SIZE];
+      u32 hidden_count = 0;
+      for (u32 i = 0; i < MAX_SEATS; i++) {
+        if (blind.seats[i].kind == SEAT_EMPTY)
+          continue;
+        for (u32 c = 0; c < HAND_SIZE; c++) {
+          if (!seat_is_face_up(&blind.seats[i], c))
+            hidden[hidden_count++] = &blind.seats[i].cards[c];
+        }
+      }
+      for (u32 i = 0; i < blind.draw_count; i++) {
+        hidden[hidden_count++] = &blind.draw_pile[i];
+      }
+      for (u32 i = hidden_count; i > 1; i--) {
+        u32 j = pcg32_bounded(&shuffle_rng, i);
+        u8 temp = *hidden[i - 1];
+        *hidden[i - 1] = *hidden[j];
+        *hidden[j] = temp;
+      }
+
+      u8 seat = pick_mover(&game, &shuffle_rng);
+      u64 blind_rng = rng;
+      Move move = bot_choose_move(&game, seat, &rng);
+      Move blind_move = bot_choose_move(&blind, seat, &blind_rng);
+      compared++;
+      if (!EXPECT(memcmp(&move, &blind_move, sizeof(move)) == 0 && rng == blind_rng))
+        return;
+
+      if (!EXPECT(game_apply(&game, move, &events)))
+        return;
+    }
+  }
+
+  CHECK(compared > 1000);
+}
+
+internal void
+test_games() {
+  Game_Stats random_stats = {};
+  for (u32 g = 0; g < 1000; g++) {
+    if (!play_game(g + 1, 2 + g % 5, 1 + g % 3, 0, &random_stats))
+      break;
+  }
+
+  Game_Stats bot_stats = {};
+  for (u32 g = 0; g < 10000; g++) {
+    if (!play_game(g + 1, 2 + g % 5, DEFAULT_HOLES, 0x3F, &bot_stats))
+      break;
+  }
+  CHECK(bot_stats.holes == 10000 * DEFAULT_HOLES);
+
+  // a bot should comfortably beat random play
+  u32 bot_wins = 0;
+  u32 games = 500;
+  Game_Stats versus_stats = {};
+  for (u32 g = 0; g < games; g++) {
+    Game_Events events;
+    Golf_Game game = new_game(2, g + 9000, DEFAULT_HOLES, &events);
+    u64 rng = g;
+    while (!game_is_over(&game)) {
+      if (game.round == ROUND_HOLE_OVER)
+        game_next_hole(&game, &events);
+      u8 seat = pick_mover(&game, &rng);
+      Move moves[MAX_LEGAL_MOVES];
+      u32 count = game_legal_moves(&game, seat, moves);
+      Move move = seat == 0 ? bot_choose_move(&game, seat, &rng) : moves[pcg32_bounded(&rng, count)];
+      game_apply(&game, move, &events);
+      versus_stats.moves++;
+    }
+    bot_wins += game_winners(&game) == 1u;
+  }
+  CHECK(bot_wins > games * 9 / 10);
+
+  printf("bot games: %llu holes, %llu moves, %llu skips, %llu reshuffles\n",
+         bot_stats.holes, bot_stats.moves, bot_stats.skips, bot_stats.reshuffles);
+  printf("  longest hole %u moves, most events in a move %u, mean hole score %.1f\n",
+         bot_stats.longest_hole, bot_stats.most_events, (double)bot_stats.total_score / (double)bot_stats.scores);
+  printf("random games: mean hole score %.1f, %llu reshuffles, most events in a move %u\n",
+         (double)random_stats.total_score / (double)random_stats.scores, random_stats.reshuffles, random_stats.most_events);
+  printf("bot beat a random player in %u of %u games\n", bot_wins, games);
+}
+
+int main() {
+  test_scoring();
+  test_setup();
+  test_turns();
+  test_putting_out();
+  test_reshuffle();
+  test_winners();
+  test_most_events();
+  test_bot_choices();
+  test_bots_do_not_peek();
+  test_games();
+
+  printf("%u checks, %u failed\n", checks_run, checks_failed);
+  return checks_failed ? 1 : 0;
+}

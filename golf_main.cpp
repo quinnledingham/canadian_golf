@@ -15,17 +15,20 @@
 #include <SDL3/SDL_vulkan.h>
 
 #include "golf_defines.h"
+#include "golf_sdl.h"
 #include "golf_types.h"
 #include "golf_types_math.h"
 #include "golf_memory.h"
-#include "golf_sdl.h"
 #include "golf_vulkan.h"
 #include "golf_input.h"
+#include "golf_game.h"
 #include "golf_global.h"
 
 #include "golf_input.cpp"
 #include "golf_sdl.cpp"
 #include "golf_vulkan.cpp"
+#include "golf_game.cpp"
+#include "golf_bot.cpp"
 
 internal void
 golf_run() {
