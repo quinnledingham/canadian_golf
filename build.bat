@@ -1,28 +1,36 @@
 @echo off
+setlocal
+cd /d "%~dp0"
 
-set SDL_SDK=..\libs\SDL3-3.4.0
-set SDL_TTF_SDK=..\libs\SDL3_ttf-3.1.0
+set SDL_SDK=libs\SDL3-3.4.16
+set VK_HEADERS=libs\vulkan-headers-1.4.363
 
-set CF_SDL=/I%SDL_SDK%\include\SDL3 /I%SDL_SDK%\include -DSDL /I%SDL_TTF_SDK%\include
-set CF=-nologo -Z7 -W3 -MD %CF_SDL% /Fe:golf.exe -D_CRT_SECURE_NO_WARNINGS /std:c++20 -DDEBUG
+:: find MSVC, unless this is already a developer command prompt
+where cl >nul 2>nul
+if not errorlevel 1 goto have_cl
 
-set LF_SDL=%SDL_SDK%\lib\x64\SDL3.lib %SDL_TTF_SDK%\lib\x64\SDL3_ttf.lib
-set LF=-incremental:no -subsystem:console %LF_SDL%
+set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VS_PATH="
+for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS_PATH=%%i"
+if not defined VS_PATH (
+  echo build.bat: could not find Visual Studio with the C++ tools
+  exit /b 1
+)
+call "%VS_PATH%\VC\Auxiliary\Build\vcvars64.bat" >nul
+if errorlevel 1 exit /b 1
 
+:have_cl
+if not exist build mkdir build
 
-cls
+:: C4201 (nameless struct/union) is how the math types are written
+set CF=/nologo /std:c++20 /W4 /WX /wd4201 /Zi /MD /GR- /EHs-c- /DDEBUG /D_CRT_SECURE_NO_WARNINGS
+set INCLUDES=/external:W0 /external:I ..\%SDL_SDK%\include /external:I ..\%VK_HEADERS%\include
+set LF=/INCREMENTAL:NO /SUBSYSTEM:CONSOLE ..\%SDL_SDK%\lib\x64\SDL3.lib
 
-:: create/move into build directory
-pushd %CD%
-IF NOT EXIST build mkdir build
-cd build
+pushd build
+cl %CF% %INCLUDES% ..\golf_main.cpp /Fe:golf.exe /link %LF%
+set BUILD_RESULT=%errorlevel%
+popd
+if not %BUILD_RESULT%==0 exit /b %BUILD_RESULT%
 
-:: copy dlls if needed
-IF NOT EXIST SDL3.dll copy %SDL_SDK%\lib\x64\SDL3.dll
-IF NOT EXIST SDL3_ttf.dll copy %SDL_TTF_SDK%\lib\x64\SDL3_ttf.dll
-
-:: COMPILE
-cl %CF% ../golf_sdl.cpp /link %LF%
-
-:: move out of build directory
-cd ..
+copy /y %SDL_SDK%\lib\x64\SDL3.dll build >nul

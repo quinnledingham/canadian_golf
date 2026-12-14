@@ -1,21 +1,13 @@
-SDL_Context sdl_ctx = {};
-Draw_Context draw_ctx = {};
-App_Input app_input = {};
+global Game_Memory game_memory = {};
+global SDL_Context sdl_ctx = {};
+global Vk_Context vk_ctx = {};
+global App_Input app_input = {};
+global int exit_code = 0;
 
-Color_RGBA color = { 100, 60, 0, 255 };
-GUI_Manager gui_manager;
-
-Buffer global_buffer = blank_buffer(20);
-
+// palette
+global const Color_RGBA golf_felt_green   = HexToRGBA(0x274D14FF);
 global const Color_RGBA golf_green        = HexToRGBA(0x005F19FF);
-global const Color_RGBA golf_dark_green   = {  2,  75,   0,  255 };
-global const Color_RGBA golf_yellow       = HexToRGBA(0xFFD600FF);
-global const Color_RGBA golf_light_yellow = { 240, 229, 118, 255 };
-global const Color_RGBA golf_dark_yellow  = { 197, 180,  22, 255 };
-
-Draw_Style button_style = {
-	.background_color = golf_yellow,
-	.background_color_hover = golf_light_yellow,
-	.background_color_pressed = golf_dark_yellow,
-};
-
+global const Color_RGBA golf_light_green  = HexToRGBA(0x008723FF);
+global const Color_RGBA golf_yellow       = HexToRGBA(0xE7D524FF);
+global const Color_RGBA golf_light_yellow = HexToRGBA(0xF0E576FF);
+global const Color_RGBA golf_dark_yellow  = HexToRGBA(0xC5B416FF);

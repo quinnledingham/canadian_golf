@@ -18,7 +18,6 @@ typedef float  float32;
 typedef double float64;
 
 #define ARRAY_COUNT(n) (sizeof(n) / sizeof(n[0]))
-#define ARRAY_MALLOC(t, n) ((t*)SDL_calloc(n, sizeof(t))) // WARNING!!!! Make sure n is in brackets if operation
 
 #define internal      static
 #define local_persist static
@@ -40,10 +39,6 @@ typedef double float64;
 #define X_AXIS { 1, 0, 0 }
 #define Y_AXIS { 0, 1, 0 }
 #define Z_AXIS { 0, 0, 1 }
-
-#ifdef SDL
-#define SDL_GFX_FUNC(n) gfx_##n
-#endif // SDL
 
 // Log Categories
 enum {

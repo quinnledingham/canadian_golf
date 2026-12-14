@@ -81,37 +81,22 @@
 				<Path>golf_input.h</Path>
 			</File>
 			<File>
-				<Path>golf_assets.h</Path>
-			</File>
-			<File>
-				<Path>golf_str.h</Path>
-			</File>
-			<File>
-				<Path>golf_structs.h</Path>
-			</File>
-			<File>
-				<Path>golf_assets.cpp</Path>
-			</File>
-			<File>
-				<Path>golf_draw.cpp</Path>
-			</File>
-			<File>
-				<Path>golf_draw.h</Path>
-			</File>
-			<File>
 				<Path>golf_global.h</Path>
-			</File>
-			<File>
-				<Path>golf_gui.cpp</Path>
-			</File>
-			<File>
-				<Path>golf_gui.h</Path>
 			</File>
 			<File>
 				<Path>golf_input.cpp</Path>
 			</File>
 			<File>
-				<Path>golf.cpp</Path>
+				<Path>golf_main.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_memory.h</Path>
+			</File>
+			<File>
+				<Path>golf_vulkan.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_vulkan.h</Path>
 			</File>
 			<File>
 				<Path>todo.txt</Path>
