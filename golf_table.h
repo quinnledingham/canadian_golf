@@ -23,12 +23,14 @@ on the +Z side. Seats sit on a ring and play goes clockwise seen from above.
 #define TABLE_DRAW_PILE_ID    (MAX_SEATS * HAND_SIZE)
 #define TABLE_DISCARD_PILE_ID (TABLE_DRAW_PILE_ID + 1)
 #define TABLE_HELD_CARD_ID    (TABLE_DRAW_PILE_ID + 2)
-#define MAX_TABLE_CARDS       (TABLE_DRAW_PILE_ID + 3)
+#define TABLE_FLYING_CARD_ID  (TABLE_DRAW_PILE_ID + 3) // only while animating
+#define MAX_TABLE_CARDS       (TABLE_DRAW_PILE_ID + 4)
 
 struct Table_Card {
   u8 id;
   u8 face;         // picture in the card atlas, 0 while face down
   bool8 highlight; // the viewer can act on it
+  bool8 hidden;    // not on the table yet, while animating
   float32 thickness;
 
   Vector3 position; // the center
@@ -43,6 +45,7 @@ struct Table_Layout {
   float32 ring_radius;        // to the middle of a hand
   float32 table_radius;
   float32 seat_yaw[MAX_SEATS];
+  float32 pile_yaw;           // the piles face the active player
 };
 
 struct Table_Camera {

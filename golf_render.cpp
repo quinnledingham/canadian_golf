@@ -513,6 +513,7 @@ render_table(Vk_Context *vk, Renderer *r, const Table_Layout *layout, const Tabl
   render_mesh(cmd, r, r->table_rim, &object);
 
   for (u32 i = 0; i < layout->count; i++) {
-    render_card(cmd, r, &layout->cards[i]);
+    if (!layout->cards[i].hidden)
+      render_card(cmd, r, &layout->cards[i]);
   }
 }

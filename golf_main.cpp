@@ -24,6 +24,7 @@
 #include "golf_input.h"
 #include "golf_game.h"
 #include "golf_table.h"
+#include "golf_anim.h"
 #include "golf_global.h"
 
 #include "golf_input.cpp"
@@ -32,6 +33,7 @@
 #include "golf_game.cpp"
 #include "golf_bot.cpp"
 #include "golf_table.cpp"
+#include "golf_anim.cpp"
 #include "golf_assets.cpp"
 #include "golf_render.cpp"
 #include "golf_app.cpp"
@@ -46,6 +48,13 @@ golf_run(App *app) {
 		sdl_update_time();
 		arena_reset(&game_memory.frame);
 
+		// before the input, so a move made this frame starts from the beginning
+		if (anim_busy(&app->anim)) {
+			// a long sleep or stall must not skip the motion
+			anim_advance(&app->anim, (float32)SDL_min(sdl_ctx.frame_time_s, 0.05));
+			sdl_ctx.needs_redraw = true;
+		}
+
 #ifdef DEBUG
 		app_debug_input(app);
 #endif // DEBUG
@@ -55,6 +64,8 @@ golf_run(App *app) {
 
 		switch (app_draw(app, NULL)) {
 			case VK_FRAME_PRESENTED:
+				sdl_ctx.needs_redraw = anim_busy(&app->anim); // vsync paces the frames
+				break;
 			case VK_FRAME_MINIMIZED:
 				sdl_ctx.needs_redraw = false;
 				break;
@@ -72,12 +83,14 @@ golf_run(App *app) {
 Debug builds take:
   --players N         2 to 6
   --moves N           bot moves to play before showing the table
+  --anim SECONDS      show the last of those moves this far into its animation (with no moves, the deal)
   --size WxH          window size
   --screenshot FILE   save one frame as a PNG and quit, without showing a window
 */
 int main(int argc, char *argv[]) {
 	u32 players = 4;
 	u32 moves = 0;
+	float32 anim_time = -1;
 	int width = 1200, height = 800;
 	const char *screenshot = NULL;
 
@@ -87,6 +100,8 @@ int main(int argc, char *argv[]) {
 			players = (u32)SDL_clamp(SDL_atoi(argv[i + 1]), MIN_PLAYERS, MAX_SEATS);
 		else if (SDL_strcmp(argv[i], "--moves") == 0)
 			moves = (u32)SDL_max(SDL_atoi(argv[i + 1]), 0);
+		else if (SDL_strcmp(argv[i], "--anim") == 0)
+			anim_time = (float32)SDL_atof(argv[i + 1]);
 		else if (SDL_strcmp(argv[i], "--size") == 0)
 			SDL_sscanf(argv[i + 1], "%dx%d", &width, &height);
 		else if (SDL_strcmp(argv[i], "--screenshot") == 0)
@@ -111,6 +126,11 @@ int main(int argc, char *argv[]) {
 	app_new_game(app, players);
 	for (u32 i = 0; i < moves; i++) {
 		app_step(app);
+	}
+	if (anim_time >= 0) {
+		anim_advance(&app->anim, anim_time);
+	} else if (moves > 0 || screenshot) {
+		anim_finish(&app->anim); // otherwise the game opens on the deal
 	}
 
 	if (vk_init(&vk_ctx, sdl_ctx.window, &game_memory.scratch) && render_init(&vk_ctx, &app->renderer)) {

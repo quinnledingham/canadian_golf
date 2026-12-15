@@ -56,6 +56,16 @@ table_add_card(Table_Layout *layout, u32 id, Vector3 position, float32 yaw, floa
   return card;
 }
 
+// NULL if that card is not on the table. Works on const and non-const layouts.
+internal Table_Card*
+table_find_card(const Table_Layout *layout, u32 id) {
+  for (u32 i = 0; i < layout->count; i++) {
+    if (layout->cards[i].id == id)
+      return (Table_Card *)&layout->cards[i];
+  }
+  return NULL;
+}
+
 internal void
 table_set_face(Table_Card *card, u8 deck_card) {
   s32 value = golf_card_value(deck_card);
@@ -118,6 +128,7 @@ table_build_layout(const Golf_Game *game, u8 viewer, Table_Layout *layout) {
 
   // the piles turn to face whoever is playing
   float32 pile_yaw = layout->seat_yaw[game->active_seat];
+  layout->pile_yaw = pile_yaw;
 
   if (game->draw_count > 0) {
     float32 height = CARD_THICKNESS + game->draw_count * 0.005f;

@@ -92,6 +92,7 @@ init_buttons() {
 #ifdef DEBUG
 	set(IN_DEBUG_STEP, SDLK_SPACE);
 	set(IN_DEBUG_NEW_GAME, SDLK_N);
+	set(IN_DEBUG_AUTOPLAY, SDLK_M);
 #endif // DEBUG
 
 	set(IN_CARD_0, SDLK_Q);

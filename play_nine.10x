@@ -132,6 +132,12 @@
 				<Path>golf_table.h</Path>
 			</File>
 			<File>
+				<Path>golf_anim.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_anim.h</Path>
+			</File>
+			<File>
 				<Path>todo.txt</Path>
 			</File>
 			<Folder>

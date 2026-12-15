@@ -1,4 +1,4 @@
-// golf_test.exe: checks the rules, bots and table layout. No SDL or Vulkan.
+// golf_test.exe: checks the rules, bots, table layout and animation. No SDL or Vulkan.
 
 #include <math.h>
 #include <stdint.h>
@@ -11,10 +11,12 @@
 #include "golf_types_math.h"
 #include "golf_game.h"
 #include "golf_table.h"
+#include "golf_anim.h"
 
 #include "golf_game.cpp"
 #include "golf_bot.cpp"
 #include "golf_table.cpp"
+#include "golf_anim.cpp"
 
 global u32 checks_run;
 global u32 checks_failed;
@@ -728,6 +730,117 @@ test_table() {
   CHECK(card.face == 13);
 }
 
+// whether something that looks like this card is where it was
+internal bool8
+layout_shows(const Table_Layout *layout, const Table_Card *card) {
+  for (u32 i = 0; i < layout->count; i++) {
+    const Table_Card *other = &layout->cards[i];
+    // the picture of a face down card is against the table, it may already be the new one
+    bool8 face_down = fabsf(card->roll - PI) < 0.001f;
+    if (!other->hidden && (face_down || other->face == card->face) &&
+        fabsf(other->position.x - card->position.x) < 0.001f &&
+        fabsf(other->position.z - card->position.z) < 0.001f &&
+        fabsf(remainderf(other->yaw - card->yaw, 2 * PI)) < 0.001f &&
+        fabsf(other->roll - card->roll) < 0.001f)
+      return true;
+  }
+  return false;
+}
+
+// every move of some bot games: the animation starts on the old table and ends on the new one
+internal void
+test_anim() {
+  Anim anim;
+  Table_Layout before, after, shown;
+  u64 bot_rng = 3;
+  u32 most_tracks = 0;
+  float32 longest = 0;
+  bool8 saw_reshuffle = false;
+
+  for (u32 players = MIN_PLAYERS; players <= MAX_SEATS; players++) {
+    Golf_Game game = {};
+    for (u32 i = 0; i < players; i++) {
+      game_add_seat(&game, SEAT_BOT, "Bot");
+    }
+    Game_Events events;
+    game_start(&game, players, 3, &events);
+
+    for (u32 step = 0; step < 2000 && !game_is_over(&game); step++) {
+      u8 viewer = game.active_seat;
+      if (game.round == ROUND_FLIP) {
+        Move moves[MAX_LEGAL_MOVES];
+        while (!game_legal_moves(&game, viewer, moves))
+          viewer = game_next_seat(&game, viewer);
+      }
+      table_build_layout(&game, viewer, &before);
+
+      bool8 dealt = game.round == ROUND_HOLE_OVER;
+      if (dealt)
+        game_next_hole(&game, &events);
+      else
+        game_apply(&game, bot_choose_move(&game, viewer, &bot_rng), &events);
+      for (u32 i = 0; i < events.count; i++) {
+        saw_reshuffle |= events.events[i].kind == EVENT_RESHUFFLE;
+      }
+
+      table_build_layout(&game, game.active_seat, &after);
+      anim_queue(&anim, &before, &after, &events, viewer, game.active_seat);
+      if (anim.count > most_tracks) most_tracks = anim.count;
+      if (anim.end > longest) longest = anim.end;
+
+      // at the start the table looks the way it did, so nothing jumps or gives itself away
+      shown = after;
+      anim_apply(&anim, &shown);
+      if (!dealt && anim_busy(&anim)) {
+        for (u32 i = 0; i < before.count; i++) {
+          EXPECT(layout_shows(&shown, &before.cards[i]));
+        }
+        CHECK(fabsf(remainderf(anim_camera_yaw(&anim, 0) - before.seat_yaw[viewer], 2 * PI)) < 0.001f);
+      }
+
+      while (anim_busy(&anim)) {
+        shown = after;
+        anim_apply(&anim, &shown);
+        for (u32 i = 0; i < shown.count; i++) {
+          EXPECT(shown.cards[i].position.y > 0);
+          EXPECT(!shown.cards[i].highlight);
+        }
+        anim_advance(&anim, 1.0f / 60);
+      }
+
+      shown = after;
+      anim_apply(&anim, &shown);
+      EXPECT(memcmp(&shown, &after, sizeof(shown)) == 0);
+    }
+    CHECK(game_is_over(&game));
+  }
+
+  printf("animation: longest move %.2f s, most tracks %u%s\n", longest, most_tracks, saw_reshuffle ? "" : ", no reshuffle");
+
+  // a reshuffle is rare in a real game, so stage one
+  Golf_Game game = {};
+  game_add_seat(&game, SEAT_BOT, "a");
+  game_add_seat(&game, SEAT_BOT, "b");
+  Game_Events events;
+  game_start(&game, 11, 1, &events);
+  for (u8 seat = 0; seat < 2; seat++) {
+    game_apply(&game, { MOVE_FLIP, 0, seat }, &events);
+    game_apply(&game, { MOVE_FLIP, 1, seat }, &events);
+  }
+  while (game.draw_count > 0) {
+    game.discard_pile[game.discard_count++] = game.draw_pile[--game.draw_count];
+  }
+  table_build_layout(&game, game.active_seat, &before);
+  CHECK(game_apply(&game, { MOVE_DRAW_DECK, 0, game.active_seat }, &events));
+  CHECK(events.count == 2 && events.events[0].kind == EVENT_RESHUFFLE);
+  table_build_layout(&game, game.active_seat, &after);
+  anim_queue(&anim, &before, &after, &events, game.active_seat, game.active_seat);
+  CHECK(fabsf(anim.end - (ANIM_SHUFFLE_TIME + ANIM_DRAW_TIME)) < 0.001f);
+  shown = after;
+  anim_apply(&anim, &shown);
+  CHECK(table_find_card(&shown, TABLE_FLYING_CARD_ID) != NULL);
+}
+
 int main() {
   test_scoring();
   test_setup();
@@ -740,6 +853,7 @@ int main() {
   test_bots_do_not_peek();
   test_games();
   test_table();
+  test_anim();
 
   printf("%u checks, %u failed\n", checks_run, checks_failed);
   return checks_failed ? 1 : 0;
