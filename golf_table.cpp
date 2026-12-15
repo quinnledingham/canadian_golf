@@ -216,3 +216,54 @@ table_camera(const Table_Layout *layout, float32 yaw, float32 aspect) {
 
   return camera;
 }
+
+// The highlighted card under a point on the screen, the nearest if they overlap, or -1.
+// x and y are in clip space: -1 to 1, with Y pointing down like the window.
+internal s32
+table_pick(const Table_Layout *layout, const Table_Camera *camera, float32 x, float32 y) {
+  s32 best = -1;
+  float32 best_depth = 0;
+
+  for (u32 i = 0; i < layout->count; i++) {
+    const Table_Card *card = &layout->cards[i];
+    if (!card->highlight || card->hidden)
+      continue;
+
+    // the top face, in order around the edge
+    Vector2 corners[4];
+    bool8 in_front = true;
+    for (u32 c = 0; c < 4; c++) {
+      float32 sx = (c == 0 || c == 3) ? -0.5f : 0.5f;
+      float32 sz = (c < 2) ? -0.5f : 0.5f;
+      Vector3 point = card->position + table_rotate({ sx * CARD_WIDTH, 0, sz * CARD_HEIGHT }, card->yaw);
+      point.y += card->thickness / 2.0f;
+      Vector4 clip = transform_point(camera->view_projection, point);
+      if (clip.w <= 0) {
+        in_front = false;
+        break;
+      }
+      corners[c] = { clip.x / clip.w, clip.y / clip.w };
+    }
+    if (!in_front)
+      continue;
+
+    // inside if the point is on the same side of every edge
+    bool8 negative = false, positive = false;
+    for (u32 c = 0; c < 4; c++) {
+      Vector2 a = corners[c];
+      Vector2 b = corners[(c + 1) % 4];
+      float32 side = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+      if (side < 0) negative = true;
+      if (side > 0) positive = true;
+    }
+    if (negative && positive)
+      continue;
+
+    float32 depth = transform_point(camera->view_projection, card->position).w;
+    if (best < 0 || depth < best_depth) {
+      best = card->id;
+      best_depth = depth;
+    }
+  }
+  return best;
+}

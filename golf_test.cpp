@@ -12,11 +12,14 @@
 #include "golf_game.h"
 #include "golf_table.h"
 #include "golf_anim.h"
+#include "golf_input.h"
+#include "golf_control.h"
 
 #include "golf_game.cpp"
 #include "golf_bot.cpp"
 #include "golf_table.cpp"
 #include "golf_anim.cpp"
+#include "golf_control.cpp"
 
 global u32 checks_run;
 global u32 checks_failed;
@@ -841,6 +844,222 @@ test_anim() {
   CHECK(table_find_card(&shown, TABLE_FLYING_CARD_ID) != NULL);
 }
 
+
+//
+// Input: what can be pointed at, and what pointing at it does
+//
+
+// the screen position of the middle of a card's top face, in clip space
+internal Vector2
+screen_point(const Table_Camera *camera, const Table_Card *card) {
+  Vector3 top = card->position;
+  top.y += card->thickness / 2.0f;
+  Vector4 clip = transform_point(camera->view_projection, top);
+  return { clip.x / clip.w, clip.y / clip.w };
+}
+
+internal void
+test_control() {
+  Table_Layout layout;
+
+  // clicking the middle of any lit card picks it, and nothing else does
+  for (u32 players = MIN_PLAYERS; players <= MAX_SEATS; players++) {
+    Golf_Game game = {};
+    for (u32 i = 0; i < players; i++) {
+      game_add_seat(&game, SEAT_BOT, "Bot");
+    }
+    Game_Events events;
+    game_start(&game, players, 1, &events);
+
+    float32 aspects[] = { 0.6f, 1.5f, 2.2f };
+    for (u32 a = 0; a < ARRAY_COUNT(aspects); a++) {
+      for (u8 viewer = 0; viewer < players; viewer++) {
+        table_build_layout(&game, viewer, &layout);
+        Table_Camera camera = table_camera(&layout, layout.seat_yaw[viewer], aspects[a]);
+
+        u32 picked = 0;
+        for (u32 i = 0; i < layout.count; i++) {
+          Vector2 at = screen_point(&camera, &layout.cards[i]);
+          s32 id = table_pick(&layout, &camera, at.x, at.y);
+          if (layout.cards[i].highlight) {
+            EXPECT(id == layout.cards[i].id);
+            picked++;
+          } else {
+            EXPECT(id != layout.cards[i].id); // only lit cards can be picked
+          }
+        }
+        CHECK(picked == HAND_SIZE);
+        CHECK(table_pick(&layout, &camera, 0.99f, -0.99f) == -1); // the corner of the window
+      }
+    }
+  }
+
+  // holding a point just inside and outside the edge of a card
+  {
+    Golf_Game game = {};
+    game_add_seat(&game, SEAT_BOT, "a");
+    game_add_seat(&game, SEAT_BOT, "b");
+    Game_Events events;
+    game_start(&game, 5, 1, &events);
+    table_build_layout(&game, 0, &layout);
+    Table_Camera camera = table_camera(&layout, layout.seat_yaw[0], 1.5f);
+
+    Table_Card *card = table_find_card(&layout, TABLE_CARD_ID(0, 5));
+    Vector3 inside = card->position + table_rotate({ CARD_WIDTH * 0.45f, 0, CARD_HEIGHT * 0.45f }, card->yaw);
+    Vector3 outside = card->position + table_rotate({ CARD_WIDTH * 0.62f, 0, 0 }, card->yaw); // in the gap
+    inside.y += card->thickness / 2.0f;
+    outside.y += card->thickness / 2.0f;
+    Vector4 a = transform_point(camera.view_projection, inside);
+    Vector4 b = transform_point(camera.view_projection, outside);
+    CHECK(table_pick(&layout, &camera, a.x / a.w, a.y / a.w) == TABLE_CARD_ID(0, 5));
+    CHECK(table_pick(&layout, &camera, b.x / b.w, b.y / b.w) == -1);
+  }
+
+  // The lit cards are the targets, every target has a legal move and each move has a target.
+  // A "human" plays whole games through the control layer against bots.
+  u32 moves_made = 0, skips = 0, navigations = 0, games_done = 0;
+  for (u32 g = 0; g < 300; g++) {
+    u32 players = 2 + g % 5;
+    Game_Events events;
+    Golf_Game game = {};
+    game_add_seat(&game, SEAT_LOCAL, "You");
+    for (u32 i = 1; i < players; i++) {
+      game_add_seat(&game, SEAT_BOT, "Bot");
+    }
+    game_start(&game, g + 77, 1 + g % 3, &events);
+
+    u64 rng = g + 5;
+    s32 focus = TARGET_NONE;
+    u32 guard = 0;
+
+    while (!game_is_over(&game) && guard++ < 5000) {
+      if (game.round == ROUND_HOLE_OVER) {
+        game_next_hole(&game, &events);
+        continue;
+      }
+
+      u32 mask = control_targets(&game, 0);
+
+      // the table shows exactly the targets the seat can act on
+      table_build_layout(&game, 0, &layout);
+      for (u32 i = 0; i < layout.count; i++) {
+        s32 target = control_target_of_card(layout.cards[i].id, 0);
+        if (target >= 0)
+          EXPECT(layout.cards[i].highlight == (bool8)((mask >> target) & 1));
+        else
+          EXPECT(!layout.cards[i].highlight);
+      }
+
+      // prompts always say something, and never overrun
+      char prompt[160];
+      for (u32 device = 0; device < INPUT_TYPE_COUNT; device++) {
+        control_prompt(&game, 0, device, prompt, sizeof(prompt));
+        EXPECT(prompt[0] != 0);
+        char small[6];
+        control_prompt(&game, 0, device, small, sizeof(small));
+        EXPECT(strlen(small) < sizeof(small));
+      }
+
+      if (mask) {
+        // the focus lands on something lit, and every lit target can be reached from it
+        focus = control_default_focus(mask);
+        EXPECT(focus >= 0 && ((mask >> focus) & 1));
+
+        u32 reached = 1u << focus;
+        for (u32 pass = 0; pass < TARGET_COUNT; pass++) {
+          for (s32 target = 0; target < TARGET_COUNT; target++) {
+            if (!((reached >> target) & 1))
+              continue;
+            for (u32 dir = 0; dir < 4; dir++) {
+              s32 next = control_navigate(mask, target, dir);
+              EXPECT(next >= 0 && ((mask >> next) & 1));
+              reached |= 1u << next;
+              navigations++;
+            }
+          }
+        }
+        EXPECT(reached == mask);
+
+        // from a target that is not lit the focus recovers
+        for (s32 target = 0; target < TARGET_COUNT; target++) {
+          if (!((mask >> target) & 1))
+            EXPECT(control_navigate(mask, target, FOCUS_LEFT) == control_default_focus(mask));
+        }
+
+        // every lit target is a legal move, every unlit one is not
+        for (s32 target = 0; target < TARGET_COUNT; target++) {
+          Move move;
+          bool8 has_move = control_move_for_target(&game, 0, target, &move);
+          EXPECT(has_move == (bool8)((mask >> target) & 1));
+          if (has_move)
+            EXPECT(game_move_is_legal(&game, move) && move.seat == 0);
+        }
+
+        // choose a random lit target, now and then the skip instead
+        Move move;
+        if (control_skip_move(&game, 0, &move) && pcg32_bounded(&rng, 2)) {
+          skips++;
+        } else {
+          u32 lit[TARGET_COUNT];
+          u32 lit_count = 0;
+          for (u32 t = 0; t < TARGET_COUNT; t++) {
+            if ((mask >> t) & 1)
+              lit[lit_count++] = t;
+          }
+          EXPECT(control_move_for_target(&game, 0, (s32)lit[pcg32_bounded(&rng, lit_count)], &move));
+        }
+        EXPECT(game_apply(&game, move, &events));
+        moves_made++;
+        continue;
+      }
+
+      // nothing to do: the bots go
+      u8 seat = pick_mover(&game, &rng);
+      Move moves[MAX_LEGAL_MOVES];
+      if (seat == 0 || !game_legal_moves(&game, seat, moves)) {
+        // the human is done teeing off and the bots have too
+        EXPECT(game.round != ROUND_FLIP);
+        break;
+      }
+      EXPECT(game_apply(&game, bot_choose_move(&game, seat, &rng), &events));
+    }
+    games_done += game_is_over(&game);
+  }
+  CHECK(games_done == 300);
+
+  // the grid, by hand
+  u32 all_cards = (1u << HAND_SIZE) - 1;
+  CHECK(control_navigate(all_cards, 0, FOCUS_RIGHT) == 1);
+  CHECK(control_navigate(all_cards, 0, FOCUS_DOWN) == 4);
+  CHECK(control_navigate(all_cards, 5, FOCUS_UP) == 1);
+  CHECK(control_navigate(all_cards, 0, FOCUS_LEFT) == 0);  // the edge stays put
+  CHECK(control_navigate(all_cards, 3, FOCUS_RIGHT) == 3);
+  CHECK(control_navigate(all_cards, 7, FOCUS_DOWN) == 7);
+  u32 piles = (1u << TARGET_DRAW_PILE) | (1u << TARGET_DISCARD_PILE);
+  CHECK(control_default_focus(piles) == TARGET_DRAW_PILE);
+  CHECK(control_navigate(piles, TARGET_DRAW_PILE, FOCUS_RIGHT) == TARGET_DISCARD_PILE);
+  CHECK(control_navigate(piles, TARGET_DISCARD_PILE, FOCUS_LEFT) == TARGET_DRAW_PILE);
+  CHECK(control_navigate(piles | all_cards, 1, FOCUS_UP) == TARGET_DRAW_PILE);
+  CHECK(control_navigate(piles | all_cards, 3, FOCUS_UP) == TARGET_DISCARD_PILE);
+  CHECK(control_navigate(piles | all_cards, TARGET_DRAW_PILE, FOCUS_DOWN) == 0 ||
+        control_navigate(piles | all_cards, TARGET_DRAW_PILE, FOCUS_DOWN) == 1);
+  // a hand with only two cards left to flip: the arrows jump the gap
+  u32 two = (1u << 0) | (1u << 7);
+  CHECK(control_navigate(two, 0, FOCUS_RIGHT) == 7);
+  CHECK(control_navigate(two, 7, FOCUS_LEFT) == 0);
+  CHECK(control_default_focus(0) == TARGET_NONE);
+  CHECK(control_navigate(0, 3, FOCUS_UP) == TARGET_NONE);
+
+  // card ids as seen by each seat
+  CHECK(control_target_of_card(TABLE_CARD_ID(2, 6), 2) == 6);
+  CHECK(control_target_of_card(TABLE_CARD_ID(2, 6), 1) == TARGET_NONE);
+  CHECK(control_target_of_card(TABLE_DRAW_PILE_ID, 4) == TARGET_DRAW_PILE);
+  CHECK(control_target_of_card(TABLE_DISCARD_PILE_ID, 4) == TARGET_DISCARD_PILE);
+  CHECK(control_target_of_card(TABLE_HELD_CARD_ID, 0) == TARGET_NONE);
+
+  printf("input: %u human moves, %u skips, %u focus moves checked\n", moves_made, skips, navigations);
+}
+
 int main() {
   test_scoring();
   test_setup();
@@ -854,6 +1073,7 @@ int main() {
   test_games();
   test_table();
   test_anim();
+  test_control();
 
   printf("%u checks, %u failed\n", checks_run, checks_failed);
   return checks_failed ? 1 : 0;

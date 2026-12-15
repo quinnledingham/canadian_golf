@@ -21,7 +21,7 @@ platform_memory_init(Game_Memory *out) {
 
 internal bool8
 sdl_init(int width, int height, bool8 hidden) {
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
 		sdl_log_error("SDL_Init failed: %s\n", SDL_GetError());
 		return false;
 	}
@@ -80,7 +80,63 @@ sdl_handle_event(const SDL_Event *event) {
 
 		case SDL_EVENT_MOUSE_MOTION: {
 			app_input.mouse.coords = { event->motion.x, event->motion.y };
+			app_input.mouse.relative_coords += { event->motion.xrel, event->motion.yrel };
 			app_input.last_input_type = IN_MOUSE;
+		} break;
+
+		// Gamepad Events
+		case SDL_EVENT_GAMEPAD_ADDED: {
+			if (!SDL_OpenGamepad(event->gdevice.which))
+				sdl_log_error("could not open a gamepad: %s\n", SDL_GetError());
+		} break;
+
+		case SDL_EVENT_GAMEPAD_REMOVED: {
+			SDL_Gamepad *gamepad = SDL_GetGamepadFromID(event->gdevice.which);
+			if (gamepad)
+				SDL_CloseGamepad(gamepad);
+		} break;
+
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+		case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+			s32 input = -1;
+			switch (event->gbutton.button) {
+				case SDL_GAMEPAD_BUTTON_DPAD_UP:    input = IN_FOCUS_UP; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_DOWN:  input = IN_FOCUS_DOWN; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_LEFT:  input = IN_FOCUS_LEFT; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: input = IN_FOCUS_RIGHT; break;
+				case SDL_GAMEPAD_BUTTON_SOUTH:      input = IN_CONFIRM; break; // A
+				case SDL_GAMEPAD_BUTTON_WEST:       input = IN_PASS; break;    // X
+				case SDL_GAMEPAD_BUTTON_EAST:       input = IN_BACK; break;    // B
+				case SDL_GAMEPAD_BUTTON_START:      input = IN_BACK; break;
+			}
+			if (input >= 0)
+				app_input.buttons[input].current_state = event->gbutton.down;
+			app_input.last_input_type = IN_CONTROLLER;
+		} break;
+
+		// The left stick acts as the D-pad, with a gap between pressing and letting go
+		case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+			const s32 press = 16000, release = 10000; // of 32767
+			s32 value = event->gaxis.value;
+			s32 negative = -1, positive = -1;
+			if (event->gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX) {
+				negative = IN_FOCUS_LEFT;
+				positive = IN_FOCUS_RIGHT;
+			} else if (event->gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY) {
+				negative = IN_FOCUS_UP;
+				positive = IN_FOCUS_DOWN;
+			}
+			if (negative < 0)
+				break;
+
+			Button *low = &app_input.buttons[negative];
+			Button *high = &app_input.buttons[positive];
+			if (value < -press) low->current_state = true;
+			else if (value > -release) low->current_state = false;
+			if (value > press) high->current_state = true;
+			else if (value < release) high->current_state = false;
+			if (value < -press || value > press)
+				app_input.last_input_type = IN_CONTROLLER;
 		} break;
 
 		// Keyboard Events

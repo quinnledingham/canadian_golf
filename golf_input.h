@@ -30,6 +30,12 @@ enum Input_IDs {
 	IN_DISCARD_PILE,
 	IN_PASS,
 
+	IN_FOCUS_UP, // move the highlight with keys or a gamepad
+	IN_FOCUS_DOWN,
+	IN_FOCUS_LEFT,
+	IN_FOCUS_RIGHT,
+	IN_CONFIRM,  // choose what is highlighted
+
 	IN_GAME_SIZE, // just as a test to see if the enum matches Game_Input
 
 	// menus

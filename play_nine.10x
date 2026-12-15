@@ -138,6 +138,12 @@
 				<Path>golf_anim.h</Path>
 			</File>
 			<File>
+				<Path>golf_control.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_control.h</Path>
+			</File>
+			<File>
 				<Path>todo.txt</Path>
 			</File>
 			<Folder>

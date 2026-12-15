@@ -108,6 +108,13 @@ init_buttons() {
 	set(IN_DRAW_PILE, SDLK_1);
 	set(IN_DISCARD_PILE, SDLK_2);
 	set(IN_PASS, SDLK_P);
+
+	set(IN_FOCUS_UP, SDLK_UP);
+	set(IN_FOCUS_DOWN, SDLK_DOWN);
+	set(IN_FOCUS_LEFT, SDLK_LEFT);
+	set(IN_FOCUS_RIGHT, SDLK_RIGHT);
+	set(IN_CONFIRM, SDLK_RETURN);
+	set(IN_CONFIRM, SDLK_KP_ENTER);
 }
 
 inline void

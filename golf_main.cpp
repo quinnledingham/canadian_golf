@@ -24,6 +24,7 @@
 #include "golf_input.h"
 #include "golf_game.h"
 #include "golf_table.h"
+#include "golf_control.h"
 #include "golf_anim.h"
 #include "golf_global.h"
 
@@ -33,6 +34,7 @@
 #include "golf_game.cpp"
 #include "golf_bot.cpp"
 #include "golf_table.cpp"
+#include "golf_control.cpp"
 #include "golf_anim.cpp"
 #include "golf_assets.cpp"
 #include "golf_render.cpp"
@@ -58,6 +60,7 @@ golf_run(App *app) {
 #ifdef DEBUG
 		app_debug_input(app);
 #endif // DEBUG
+		app_update(app, (float32)SDL_min(sdl_ctx.frame_time_s, 0.05));
 
 		if (!sdl_ctx.needs_redraw)
 			continue;
@@ -83,6 +86,9 @@ golf_run(App *app) {
 Debug builds take:
   --players N         2 to 6
   --moves N           bot moves to play before showing the table
+  --bots              nobody plays from this computer, bots play and SPACE steps them
+  --focus TARGET      light a card (0 to 7) or a pile (8 draw, 9 discard)
+  --keys TEXT         then tap these keys: QWER ASDF are cards, 1 2 the piles, P skip, + Enter
   --anim SECONDS      show the last of those moves this far into its animation (with no moves, the deal)
   --size WxH          window size
   --screenshot FILE   save one frame as a PNG and quit, without showing a window
@@ -91,21 +97,37 @@ int main(int argc, char *argv[]) {
 	u32 players = 4;
 	u32 moves = 0;
 	float32 anim_time = -1;
+	bool8 bots_only = false;
+	const char *keys = NULL;
+	s32 focus = TARGET_NONE;
 	int width = 1200, height = 800;
 	const char *screenshot = NULL;
 
 #ifdef DEBUG
-	for (int i = 1; i + 1 < argc; i += 2) {
+	for (int i = 1; i < argc; i++) {
+		if (SDL_strcmp(argv[i], "--bots") == 0) {
+			bots_only = true;
+			continue;
+		}
+		if (i + 1 >= argc)
+			break;
 		if (SDL_strcmp(argv[i], "--players") == 0)
 			players = (u32)SDL_clamp(SDL_atoi(argv[i + 1]), MIN_PLAYERS, MAX_SEATS);
 		else if (SDL_strcmp(argv[i], "--moves") == 0)
 			moves = (u32)SDL_max(SDL_atoi(argv[i + 1]), 0);
 		else if (SDL_strcmp(argv[i], "--anim") == 0)
 			anim_time = (float32)SDL_atof(argv[i + 1]);
+		else if (SDL_strcmp(argv[i], "--keys") == 0)
+			keys = argv[i + 1];
+		else if (SDL_strcmp(argv[i], "--focus") == 0)
+			focus = SDL_atoi(argv[i + 1]);
 		else if (SDL_strcmp(argv[i], "--size") == 0)
 			SDL_sscanf(argv[i + 1], "%dx%d", &width, &height);
 		else if (SDL_strcmp(argv[i], "--screenshot") == 0)
 			screenshot = argv[i + 1];
+		else
+			continue;
+		i++;
 	}
 #else
 	(void)argc;
@@ -123,6 +145,7 @@ int main(int argc, char *argv[]) {
 	App *app = ARENA_PUSH_STRUCT(&game_memory.perm, App);
 	app->seed = screenshot ? 1 : SDL_GetPerformanceCounter(); // screenshots repeat
 	app->bot_rng = app->seed;
+	app->with_human = !bots_only;
 	app_new_game(app, players);
 	for (u32 i = 0; i < moves; i++) {
 		app_step(app);
@@ -132,6 +155,12 @@ int main(int argc, char *argv[]) {
 	} else if (moves > 0 || screenshot) {
 		anim_finish(&app->anim); // otherwise the game opens on the deal
 	}
+
+#ifdef DEBUG
+	if (keys)
+		app_debug_keys(app, keys);
+#endif // DEBUG
+	app->focus = focus;
 
 	if (vk_init(&vk_ctx, sdl_ctx.window, &game_memory.scratch) && render_init(&vk_ctx, &app->renderer)) {
 #ifdef DEBUG
