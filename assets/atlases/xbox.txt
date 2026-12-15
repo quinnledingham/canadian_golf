@@ -1,0 +1,21 @@
+# glyph index in xbox.png / xbox.tco (Xbox Series, Xelu, CC0, https://thoseawesomeguys.com/prompts/)
+0 A
+1 B
+2 X
+3 Y
+4 Dpad
+5 Dpad_Up
+6 Dpad_Down
+7 Dpad_Left
+8 Dpad_Right
+9 LB
+10 RB
+11 LT
+12 RT
+13 Left_Stick
+14 Left_Stick_Click
+15 Right_Stick
+16 Right_Stick_Click
+17 Menu
+18 View
+19 Share
