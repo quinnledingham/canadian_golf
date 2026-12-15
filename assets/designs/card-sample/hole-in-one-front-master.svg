@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf Hole-in-One front master</title>
+<g id="spruce-stock"><rect width="1000" height="1600" rx="80" fill="#143E32"/></g>
+<g id="overhead-cup-art">
+  <path d="M38 1242Q168 1130 315 1185Q415 1226 590 1161Q808 1094 962 1172V1502Q962 1562 902 1562H98Q38 1562 38 1502Z" fill="#51857A"/>
+  <path d="M38 1447Q217 1496 394 1462Q627 1415 761 1492Q815 1532 902 1562H98Q38 1562 38 1502Z" fill="#143E32"/>
+  <circle cx="480" cy="1285" r="135" fill="#D49A42"/>
+  <circle cx="480" cy="1285" r="109" fill="#143E32"/>
+  <path d="M487 1159Q568 1164 598 1237" fill="none" stroke="#F5EBD2" stroke-width="5" stroke-linecap="round"/>
+  <path d="M347 1080l42 75-12-52Z M390 1050l31 82-4-53Z" fill="#F5EBD2"/>
+  <circle cx="445" cy="1235" r="60" fill="#F5EBD2"/>
+  <path d="M401 1256Q461 1289 501 1225A60 60 0 0 1 401 1256Z" fill="#D49A42"/>
+  <g id="ball-dimples" fill="#51857A">
+    <circle cx="429" cy="1204" r="4"/><circle cx="455" cy="1200" r="4"/><circle cx="478" cy="1212" r="4"/>
+    <circle cx="415" cy="1227" r="4"/><circle cx="444" cy="1225" r="4"/><circle cx="468" cy="1235" r="4"/>
+    <circle cx="424" cy="1250" r="4"/><circle cx="449" cy="1253" r="4"/><circle cx="488" cy="1231" r="3"/>
+  </g>
+</g>
+<g id="corner-stock"><path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#143E32"/></g>
+<g id="face-keyline"><rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#F5EBD2" stroke-width="6"/></g>
+<g id="rank" transform="translate(500 0) scale(.78 1) translate(-500 0)"><text x="500" y="552" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="760" fill="#F5EBD2">−5</text></g>
+<g id="inverted-index" transform="translate(870 1493) rotate(180) scale(.82 1)"><text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#F5EBD2">−5</text></g>
+</svg>

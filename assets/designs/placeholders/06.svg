@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf rank 6</title>
+<g id="ivory-stock">
+<rect x="0" y="0" width="1000" height="1600" rx="80" fill="#F5EBD2"/>
+</g>
+<clipPath id="frame"><rect x="38" y="38" width="924" height="1524" rx="60"/></clipPath><g clip-path="url(#frame)"><path fill="#51857A" d="M38 1165Q265 1050 472 1100T962 1065V1562H38Z"/><ellipse cx="512" cy="1193" rx="423" ry="119" fill="#F5EBD2"/><path fill="#D49A42" d="M70 1150Q360 1245 625 1100Q884 1002 934 1186Q535 1348 70 1150Z"/><path fill="#143E32" d="M250 845L290 829 470 1170 616 1148 620 1199 443 1210Z"/><ellipse cx="726" cy="1169" rx="58" ry="27" fill="#143E32"/><ellipse cx="726" cy="1155" rx="58" ry="21" fill="#143E32"/><ellipse cx="726" cy="1154" rx="44" ry="12" fill="#51857A"/><path fill="#AC3929" d="M250 845L290 829 324 901 285 916Z"/><path fill="#143E32" d="M38 1460Q520 1260 962 1450V1562H38Z"/></g><g id="corner-stock">
+<path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#F5EBD2"/>
+</g>
+<g id="face-keyline">
+<rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#143E32" stroke-width="6"/>
+</g>
+<g id="rank"><text x="500" y="705" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="790" fill="#143E32">6</text><path fill="#143E32" d="M310 739h380v22H310Z"/>
+</g>
+<g id="inverted-index" transform="translate(868 1482) rotate(180)">
+<text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#143E32">6</text>
+<path fill="#143E32" d="M-34 59h68v5H-34Z"/></g></svg>

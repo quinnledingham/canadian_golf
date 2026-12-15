@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf rank 6</title>
+<g id="ivory-stock">
+<rect x="0" y="0" width="1000" height="1600" rx="80" fill="#F5EBD2"/>
+</g><clipPath id="frame"><rect x="38" y="38" width="924" height="1524" rx="60"/></clipPath><g clip-path="url(#frame)"><path fill="#51857A" d="M0 1014Q290 1138 594 1011T1000 994V1600H0Z"/><g transform="translate(883 1040) scale(0.47)"><path fill="#143E32" d="M0 -400L-43 -276 -23 -283 -73 -195 -39 -210 -91 -116 -49 -130 -111 -30 -10 -57V0H10V-57L101 -29 55 -119 86 -110 37 -204 65 -190 22 -287 40 -272Z"/></g><g transform="translate(817 1050) scale(0.34)"><path fill="#143E32" d="M0 -400L-43 -276 -23 -283 -73 -195 -39 -210 -91 -116 -49 -130 -111 -30 -10 -57V0H10V-57L101 -29 55 -119 86 -110 37 -204 65 -190 22 -287 40 -272Z"/></g><ellipse cx="666" cy="1021" rx="41" ry="7" fill="#143E32"/><path fill="#143E32" d="M661 1021V817H671V1021Z"/><path fill="#AC3929" d="M671 817L790 840 754 867 783 895 671 875Z"/><path fill="#143E32" d="M0 1103Q310 1242 585 1098T1000 1111V1600H0Z"/><path fill="#D49A42" d="M0 1136Q312 1250 562 1137T1000 1149Q896 1240 586 1411T0 1483Z"/><path fill="#F5EBD2" d="M38 1445Q349 1497 726 1320Q352 1531 38 1472Z"/><path fill="#143E32" d="M100 870L138 844 472 1320 647 1284Q673 1280 675 1306L678 1350 460 1391Q434 1396 419 1368Z"/><path fill="#AC3929" d="M125 906L163 880 207 942 169 969Z"/><path fill="#F5EBD2" d="M552 1304L560 1372 573 1370 565 1301ZM582 1298L590 1367 604 1364 596 1295Z"/><ellipse cx="363" cy="1430" rx="85" ry="12" fill="#143E32"/><path fill="#143E32" d="M305 1393V1424Q355 1448 405 1424V1393Z"/><ellipse cx="355" cy="1393" rx="50" ry="14" fill="#143E32"/><ellipse cx="355" cy="1390" rx="39" ry="8" fill="#51857A"/></g><g id="corner-stock">
+<path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#F5EBD2"/>
+</g>
+<g id="face-keyline">
+<rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#143E32" stroke-width="6"/>
+</g>
+<g id="rank"><text x="500" y="705" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="790" fill="#143E32">6</text><path fill="#143E32" d="M310 739h380v22H310Z"/>
+</g>
+<g id="inverted-index" transform="translate(868 1482) rotate(180)">
+<text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#143E32">6</text>
+<path fill="#143E32" d="M-34 59h68v5H-34Z"/></g></svg>

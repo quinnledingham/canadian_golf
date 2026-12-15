@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf ordinary front master</title>
+<g id="ivory-stock">
+<rect x="0" y="0" width="1000" height="1600" rx="80" fill="#F5EBD2"/>
+</g>
+<g id="landscape">
+<path d="M38 1157Q241 1090 423 1169Q597 1235 778 1134Q866 1092 962 1128V1502Q962 1562 902 1562H98Q38 1562 38 1502Z" fill="#51857A"/>
+</g>
+
+<g id="foreground">
+<path d="M160 1378 199 1320 180 1325 221 1268 205 1273 240 1204 277 1273 261 1268 301 1325 281 1320 323 1378 249 1364V1401H231V1364Z" fill="#143E32"/>
+</g>
+<g id="corner-stock">
+<path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#F5EBD2"/>
+</g>
+<g id="face-keyline">
+<rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#143E32" stroke-width="6"/>
+</g>
+<g id="rank">
+<g transform="translate(500 0) scale(.78 1) translate(-500 0)"><text x="500" y="608" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="855" fill="#143E32">12</text></g>
+</g>
+<g id="inverted-index" transform="translate(870 1493) rotate(180) scale(.88 1)">
+<text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#143E32">12</text>
+</g>
+</svg>

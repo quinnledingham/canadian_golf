@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf rank 4</title>
+<g id="ivory-stock">
+<rect x="0" y="0" width="1000" height="1600" rx="80" fill="#F5EBD2"/>
+</g>
+<clipPath id="frame"><rect x="38" y="38" width="924" height="1524" rx="60"/></clipPath><g clip-path="url(#frame)"><g transform="translate(0 145)">
+<path d="M38 938 114 886 184 778 218 809 283 730 318 770 348 755 444 856 520 908 592 894 688 766 716 790 792 674 826 724 848 719 962 856V1090H38Z" fill="#51857A"/><path d="M120 895 184 778 218 809 283 730 318 770 348 755 444 856 374 805 391 837 342 792 320 805 286 756 254 814 266 776 205 853 184 809Z M610 875 688 766 716 790 792 674 826 724 848 719 946 838 850 765 865 802 807 752 821 781 792 705 759 775 763 730 708 829 688 792Z" fill="#F5EBD2"/><path d="M38 997 171 923 260 945 355 900 442 952 535 942 659 908 731 920 823 858 962 923V1088H38Z" fill="#143E32"/>
+</g><path fill="#51857A" d="M38 1100H962V1562H38Z"/><path fill="#51857A" d="M38 850L127 797 275 883 361 840 610 963 772 1020V1110H38Z"/><path fill="#143E32" d="M38 1276H962V1562H38Z"/><path fill="#D49A42" d="M38 1302H962V1388L38 1480Z"/><path fill="#F5EBD2" d="M38 840Q209 754 313 890Q451 849 501 951Q627 926 670 1024L641 1024Q442 965 38 963Z"/><path fill="#143E32" d="M38 1090H232V1182H277V1038H435V1090H633V1048H608V1019H705V1048H683V1090H731V1187L820 1264H727V1200H38Z"/><path fill="#D49A42" d="M309 1063H397V1116H309Z"/><path fill="#AC3929" d="M38 1141H227V1160H38ZM455 1138H731V1153H455Z"/><ellipse cx="390" cy="1222" rx="54" ry="54" fill="#143E32"/><ellipse cx="390" cy="1222" rx="34" ry="34" fill="#D49A42"/><ellipse cx="390" cy="1222" rx="16" ry="16" fill="#143E32"/><ellipse cx="506" cy="1222" rx="54" ry="54" fill="#143E32"/><ellipse cx="506" cy="1222" rx="34" ry="34" fill="#D49A42"/><ellipse cx="506" cy="1222" rx="16" ry="16" fill="#143E32"/><ellipse cx="622" cy="1222" rx="54" ry="54" fill="#143E32"/><ellipse cx="622" cy="1222" rx="34" ry="34" fill="#D49A42"/><ellipse cx="622" cy="1222" rx="16" ry="16" fill="#143E32"/><ellipse cx="315" cy="1240" rx="36" ry="36" fill="#143E32"/><ellipse cx="704" cy="1240" rx="36" ry="36" fill="#143E32"/><g transform="translate(130 1520) scale(0.63)"><path fill="#143E32" d="M0 -400L-62 -237 -34 -250 -88 -132 -53 -148 -112 -22 -10 -42V0H10V-42L112 -22 53 -148 88 -132 34 -250 62 -237Z"/></g></g><g id="corner-stock">
+<path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#F5EBD2"/>
+</g>
+<g id="face-keyline">
+<rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#143E32" stroke-width="6"/>
+</g>
+<g id="rank">
+<text x="500" y="608" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="855" fill="#143E32">4</text>
+</g>
+<g id="inverted-index" transform="translate(868 1482) rotate(180)">
+<text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#143E32">4</text>
+</g>
+</svg>

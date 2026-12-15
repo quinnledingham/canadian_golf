@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600" viewBox="0 0 1000 1600">
+<title>Canadian Golf rank 7</title>
+<g id="ivory-stock">
+<rect x="0" y="0" width="1000" height="1600" rx="80" fill="#F5EBD2"/>
+</g>
+<clipPath id="frame"><rect x="38" y="38" width="924" height="1524" rx="60"/></clipPath><g clip-path="url(#frame)"><g transform="translate(0 145)">
+<path d="M38 938 114 886 184 778 218 809 283 730 318 770 348 755 444 856 520 908 592 894 688 766 716 790 792 674 826 724 848 719 962 856V1090H38Z" fill="#51857A"/><path d="M120 895 184 778 218 809 283 730 318 770 348 755 444 856 374 805 391 837 342 792 320 805 286 756 254 814 266 776 205 853 184 809Z M610 875 688 766 716 790 792 674 826 724 848 719 946 838 850 765 865 802 807 752 821 781 792 705 759 775 763 730 708 829 688 792Z" fill="#F5EBD2"/><path d="M38 997 171 923 260 945 355 900 442 952 535 942 659 908 731 920 823 858 962 923V1088H38Z" fill="#143E32"/>
+</g><path fill="#51857A" d="M38 986H962V1562H38Z"/><path fill="#F5EBD2" d="M55 1090h190l-157 8Z"/><path fill="#F5EBD2" d="M294 1121h190l-157 8Z"/><path fill="#F5EBD2" d="M533 1152h190l-157 8Z"/><path fill="#F5EBD2" d="M77 1183h190l-157 8Z"/><path fill="#F5EBD2" d="M316 1214h190l-157 8Z"/><path fill="#F5EBD2" d="M555 1245h190l-157 8Z"/><path fill="#F5EBD2" d="M99 1276h190l-157 8Z"/><path fill="#F5EBD2" d="M338 1307h190l-157 8Z"/><path fill="#F5EBD2" d="M577 1338h190l-157 8Z"/><path fill="#F5EBD2" d="M121 1369h190l-157 8Z"/><path fill="#F5EBD2" d="M360 1400h190l-157 8Z"/><path fill="#F5EBD2" d="M599 1431h190l-157 8Z"/><path fill="#F5EBD2" d="M143 1462h190l-157 8Z"/><path fill="#F5EBD2" d="M382 1493h190l-157 8Z"/><path fill="#F5EBD2" d="M621 1524h190l-157 8Z"/><path fill="#143E32" d="M482 1064L962 995V1562H772L660 1362 608 1202 550 1183Z"/><path fill="#D49A42" d="M550 1100L913 1046 612 1125 642 1180Z"/><g transform="translate(609 1045) scale(0.59)"><ellipse cx="0" cy="0" rx="40" ry="9" fill="#143E32"/><path fill="#143E32" d="M-5 0V-365H5V0Z"/><path fill="#AC3929" d="M5 -360H195L140 -309 195 -258H5Z"/></g><g transform="translate(150 1550) scale(0.9)"><path fill="#143E32" d="M0 -400L-62 -237 -34 -250 -88 -132 -53 -148 -112 -22 -10 -42V0H10V-42L112 -22 53 -148 88 -132 34 -250 62 -237Z"/></g></g><g id="corner-stock">
+<path d="M585 1562Q680 1435 962 1308V1502Q962 1562 902 1562Z" fill="#F5EBD2"/>
+</g>
+<g id="face-keyline">
+<rect x="38" y="38" width="924" height="1524" rx="60" fill="none" stroke="#143E32" stroke-width="6"/>
+</g>
+<g id="rank">
+<text x="500" y="608" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="855" fill="#143E32">7</text>
+</g>
+<g id="inverted-index" transform="translate(868 1482) rotate(180)">
+<text x="0" y="51" text-anchor="middle" font-family="Georgia" font-weight="700" style="font-family:Georgia;font-weight:700" font-size="133" fill="#143E32">7</text>
+</g>
+</svg>
