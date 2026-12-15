@@ -702,7 +702,7 @@ test_table() {
     // the viewer's own hand is at the bottom of the screen
     Table_Camera camera = table_camera(&layout, layout.seat_yaw[1], 1.5f);
     Vector4 own = transform_point(camera.view_projection, layout.cards[HAND_SIZE].position);
-    CHECK(own.y / own.w > 0.2f); // positive is the lower half
+    CHECK(own.y / own.w > 0.1f); // positive is the lower half, though the HUD keeps the very bottom free
   }
 
   // a drawn card is held up, and taking it from the deck lets it be discarded

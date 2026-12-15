@@ -15,6 +15,8 @@
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_vulkan.h>
 
+#include "cui.h"
+
 #include "golf_defines.h"
 #include "golf_sdl.h"
 #include "golf_types.h"
@@ -38,6 +40,8 @@
 #include "golf_anim.cpp"
 #include "golf_assets.cpp"
 #include "golf_render.cpp"
+#include "golf_cui.cpp"
+#include "golf_hud.cpp"
 #include "golf_app.cpp"
 
 internal void
@@ -67,7 +71,7 @@ golf_run(App *app) {
 
 		switch (app_draw(app, NULL)) {
 			case VK_FRAME_PRESENTED:
-				sdl_ctx.needs_redraw = anim_busy(&app->anim); // vsync paces the frames
+				sdl_ctx.needs_redraw = anim_busy(&app->anim) || app->ui_redraw; // vsync paces the frames
 				break;
 			case VK_FRAME_MINIMIZED:
 				sdl_ctx.needs_redraw = false;
@@ -86,6 +90,7 @@ golf_run(App *app) {
 Debug builds take:
   --players N         2 to 6
   --moves N           bot moves to play before showing the table
+  --pad               prompt for a gamepad, as if one had been used last
   --bots              nobody plays from this computer, bots play and SPACE steps them
   --focus TARGET      light a card (0 to 7) or a pile (8 draw, 9 discard)
   --keys TEXT         then tap these keys: QWER ASDF are cards, 1 2 the piles, P skip, + Enter
@@ -98,6 +103,7 @@ int main(int argc, char *argv[]) {
 	u32 moves = 0;
 	float32 anim_time = -1;
 	bool8 bots_only = false;
+	bool8 pad = false;
 	const char *keys = NULL;
 	s32 focus = TARGET_NONE;
 	int width = 1200, height = 800;
@@ -107,6 +113,10 @@ int main(int argc, char *argv[]) {
 	for (int i = 1; i < argc; i++) {
 		if (SDL_strcmp(argv[i], "--bots") == 0) {
 			bots_only = true;
+			continue;
+		}
+		if (SDL_strcmp(argv[i], "--pad") == 0) {
+			pad = true;
 			continue;
 		}
 		if (i + 1 >= argc)
@@ -141,6 +151,8 @@ int main(int argc, char *argv[]) {
 		return 1;
 
 	init_buttons();
+	if (pad)
+		app_input.last_input_type = IN_CONTROLLER;
 
 	App *app = ARENA_PUSH_STRUCT(&game_memory.perm, App);
 	app->seed = screenshot ? 1 : SDL_GetPerformanceCounter(); // screenshots repeat
@@ -162,7 +174,7 @@ int main(int argc, char *argv[]) {
 #endif // DEBUG
 	app->focus = focus;
 
-	if (vk_init(&vk_ctx, sdl_ctx.window, &game_memory.scratch) && render_init(&vk_ctx, &app->renderer)) {
+	if (vk_init(&vk_ctx, sdl_ctx.window, &game_memory.scratch) && render_init(&vk_ctx, &app->renderer) && ui_init(&vk_ctx, &app->ui)) {
 #ifdef DEBUG
 		if (screenshot) {
 			if (!app_screenshot(app, screenshot))
@@ -176,6 +188,7 @@ int main(int argc, char *argv[]) {
 			SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Canadian Golf", "Could not start the graphics. Updating the graphics driver may help.", sdl_ctx.window);
 	}
 
+	ui_shutdown(&vk_ctx, &app->ui);
 	render_shutdown(&vk_ctx, &app->renderer);
 	vk_shutdown(&vk_ctx);
 	sdl_quit();

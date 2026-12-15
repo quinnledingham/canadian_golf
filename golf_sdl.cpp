@@ -76,13 +76,29 @@ sdl_handle_event(const SDL_Event *event) {
 				app_input.mouse.left.current_state = event->button.down;
 			}
 			app_input.last_input_type = IN_MOUSE;
+			if (ui_ctx && event->button.button == SDL_BUTTON_LEFT) {
+				cui_input_mouse_move(ui_ctx, event->button.x, event->button.y);
+				cui_input_mouse_button(ui_ctx, CUI_MOUSE_LEFT, event->button.down);
+				sdl_ctx.needs_redraw = true;
+			}
 		} break;
 
 		case SDL_EVENT_MOUSE_MOTION: {
 			app_input.mouse.coords = { event->motion.x, event->motion.y };
 			app_input.mouse.relative_coords += { event->motion.xrel, event->motion.yrel };
 			app_input.last_input_type = IN_MOUSE;
+			if (ui_ctx) {
+				cui_input_mouse_move(ui_ctx, event->motion.x, event->motion.y);
+				sdl_ctx.needs_redraw = true; // buttons light up under the pointer
+			}
 		} break;
+
+		case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+			if (ui_ctx) {
+				cui_input_mouse_leave(ui_ctx);
+				sdl_ctx.needs_redraw = true;
+			}
+			break;
 
 		// Gamepad Events
 		case SDL_EVENT_GAMEPAD_ADDED: {

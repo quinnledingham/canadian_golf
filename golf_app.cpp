@@ -12,6 +12,7 @@ struct App {
   Table_Camera camera;  // as last drawn
   Anim anim;
   Renderer renderer;
+  Ui_Renderer ui;
   u32 players;
   u64 seed;
   u64 bot_rng;
@@ -20,8 +21,10 @@ struct App {
   float32 bot_timer;
 
   s32 focus;        // the target that is lit, or TARGET_NONE
-  u32 last_device;  // IN_KEYBOARD, IN_MOUSE or IN_CONTROLLER, as the prompt was last written
-  char prompt[128];
+  char prompt[128]; // what the HUD says to do
+
+  bool8 skip_clicked; // the HUD's Skip button was pressed, to be played by the next update
+  bool8 ui_redraw;    // CUI is animating, so keep drawing
 };
 
 // the seat played from this computer, or -1 at a table of bots
@@ -57,10 +60,13 @@ internal void
 app_new_game(App *app, u32 players) {
   app->game = {};
   for (u32 i = 0; i < players; i++) {
-    if (i == 0 && app->with_human)
+    if (i == 0 && app->with_human) {
       game_add_seat(&app->game, SEAT_LOCAL, "You");
-    else
-      game_add_seat(&app->game, SEAT_BOT, "Bot");
+    } else {
+      char name[MAX_NAME_SIZE];
+      SDL_snprintf(name, sizeof(name), "Bot %u", i + 1);
+      game_add_seat(&app->game, SEAT_BOT, name);
+    }
   }
   app->focus = TARGET_NONE;
   app->bot_timer = BOT_DELAY;
@@ -230,7 +236,7 @@ app_update(App *app, float32 dt) {
         app_next_hole(app);
     } else if (chosen >= 0 && control_move_for_target(game, seat, chosen, &move)) {
       app_play(app, move);
-    } else if (on_down(IN_PASS) && control_skip_move(game, seat, &move)) {
+    } else if ((on_down(IN_PASS) || app->skip_clicked) && control_skip_move(game, seat, &move)) {
       app_play(app, move);
     }
   } else if (busy && app->focus != TARGET_NONE) {
@@ -246,23 +252,47 @@ app_update(App *app, float32 dt) {
       app_step(app);
   }
 
-  // the window title says what to do, until the HUD does
-  u32 device = app_input.last_input_type;
-  char prompt[128];
-  if (human >= 0)
-    control_prompt(game, (u8)human, device, prompt, sizeof(prompt));
+  app->skip_clicked = false;
+}
+
+// Builds the HUD for this frame. Returns false if there is no window to draw it in.
+internal bool8
+app_build_hud(App *app) {
+  int points_w = 0, points_h = 0, pixels_w = 0, pixels_h = 0;
+  SDL_GetWindowSize(sdl_ctx.window, &points_w, &points_h);
+  SDL_GetWindowSizeInPixels(sdl_ctx.window, &pixels_w, &pixels_h);
+  if (points_w <= 0 || points_h <= 0 || pixels_w <= 0 || pixels_h <= 0)
+    return false;
+
+  Hud_State hud = {};
+  hud.game = &app->game;
+  hud.human_seat = app_human_seat(&app->game);
+  hud.device = app_input.last_input_type;
+  if (hud.human_seat >= 0)
+    control_prompt(&app->game, (u8)hud.human_seat, hud.device, app->prompt, sizeof(app->prompt));
   else
-    prompt[0] = 0;
-  if (SDL_strcmp(prompt, app->prompt) != 0) {
-    SDL_strlcpy(app->prompt, prompt, sizeof(app->prompt));
-    char title[160];
-    SDL_snprintf(title, sizeof(title), prompt[0] ? "Canadian Golf - %s" : "Canadian Golf", prompt);
-    SDL_SetWindowTitle(sdl_ctx.window, title);
-  }
+    app->prompt[0] = 0;
+  hud.prompt = app->prompt;
+  Move skip;
+  hud.can_skip = hud.human_seat >= 0 && !anim_busy(&app->anim) && control_skip_move(&app->game, (u8)hud.human_seat, &skip);
+
+  cui_ctx *ui = app->ui.ctx;
+  cui_set_viewport(ui, (float32)points_w, (float32)points_h, (float32)pixels_w / (float32)points_w);
+  cui_begin_frame(ui, (float32)SDL_clamp(sdl_ctx.frame_time_s, 0.0, 0.25));
+  if (hud_build(&app->ui, &hud))
+    app->skip_clicked = true;
+  cui_end_frame(ui);
+
+  // a click needs another update to be played
+  app->ui_redraw = cui_needs_redraw(ui) || app->skip_clicked;
+  return true;
 }
 
 internal Vk_Frame_Result
 app_draw(App *app, Vk_Buffer *capture) {
+  // CUI's textures are uploaded while it builds, which cannot happen in the middle of a frame
+  bool8 hud = app_build_hud(app);
+
   Vk_Frame_Result result = vk_begin_frame(&vk_ctx, golf_table_surround);
   if (result != VK_FRAME_PRESENTED)
     return result;
@@ -288,6 +318,8 @@ app_draw(App *app, Vk_Buffer *capture) {
   app->picking = resting;
 
   render_table(&vk_ctx, &app->renderer, &app->layout, &camera);
+  if (hud)
+    ui_render(&vk_ctx, &app->ui);
   return vk_end_frame(&vk_ctx, capture);
 }
 

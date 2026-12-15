@@ -23,7 +23,7 @@ struct Arena_Temp {
 #define KILOBYTES(n) ((u64)(n) * 1024)
 #define MEGABYTES(n) (KILOBYTES(n) * 1024)
 
-#define PERM_ARENA_SIZE    MEGABYTES(64)
+#define PERM_ARENA_SIZE    MEGABYTES(96) // holds CUI's heap
 #define FRAME_ARENA_SIZE   MEGABYTES(16)
 #define SCRATCH_ARENA_SIZE MEGABYTES(16)
 

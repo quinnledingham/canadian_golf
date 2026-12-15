@@ -73,12 +73,15 @@
   X(vkCreateDescriptorPool) \
   X(vkDestroyDescriptorPool) \
   X(vkAllocateDescriptorSets) \
+  X(vkFreeDescriptorSets) \
   X(vkUpdateDescriptorSets) \
   X(vkCmdBindPipeline) \
   X(vkCmdBindDescriptorSets) \
   X(vkCmdBindVertexBuffers) \
+  X(vkCmdBindIndexBuffer) \
   X(vkCmdPushConstants) \
   X(vkCmdDraw) \
+  X(vkCmdDrawIndexed) \
   X(vkCmdSetViewport) \
   X(vkCmdSetScissor) \
   X(vkCmdCopyBuffer) \

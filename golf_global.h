@@ -2,6 +2,7 @@ global Game_Memory game_memory = {};
 global SDL_Context sdl_ctx = {};
 global Vk_Context vk_ctx = {};
 global App_Input app_input = {};
+global cui_ctx *ui_ctx = NULL; // CUI, once it is up; input goes to it
 global int exit_code = 0;
 
 // palette

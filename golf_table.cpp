@@ -8,7 +8,8 @@
 #define CAMERA_NEAR  0.5f
 #define CAMERA_FAR   200.0f
 #define CAMERA_FILL_X 0.96f // how much of the screen the hands may use
-#define CAMERA_FILL_Y 0.92f
+#define CAMERA_FILL_TOP    0.92f
+#define CAMERA_FILL_BOTTOM 0.76f // lower down is left for the HUD's prompt
 
 // from the table's center toward a seat with this yaw
 internal Vector3
@@ -194,7 +195,7 @@ table_camera(const Table_Layout *layout, float32 yaw, float32 aspect) {
           }
           float32 x = clip.x / clip.w;
           float32 y = clip.y / clip.w;
-          if (x < -CAMERA_FILL_X || x > CAMERA_FILL_X || y < -CAMERA_FILL_Y || y > CAMERA_FILL_Y)
+          if (x < -CAMERA_FILL_X || x > CAMERA_FILL_X || y < -CAMERA_FILL_TOP || y > CAMERA_FILL_BOTTOM)
             fits = false;
           if (y < min_y) min_y = y;
           if (y > max_y) max_y = y;
@@ -210,8 +211,9 @@ table_camera(const Table_Layout *layout, float32 yaw, float32 aspect) {
       }
     }
 
-    // clip space Y points down: a positive middle means the hands sit low
-    aim += (top + bottom) / 2.0f * far_distance * tan_half_fov / sinf(CAMERA_PITCH);
+    // clip space Y points down: a middle below the middle of the room we have means the hands sit low
+    float32 room_middle = (CAMERA_FILL_BOTTOM - CAMERA_FILL_TOP) / 2.0f;
+    aim += ((top + bottom) / 2.0f - room_middle) * far_distance * tan_half_fov / sinf(CAMERA_PITCH);
   }
 
   return camera;
