@@ -20,7 +20,7 @@ platform_memory_init(Game_Memory *out) {
 }
 
 internal bool8
-sdl_init() {
+sdl_init(int width, int height, bool8 hidden) {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
 		sdl_log_error("SDL_Init failed: %s\n", SDL_GetError());
 		return false;
@@ -34,7 +34,9 @@ sdl_init() {
 	sdl_ctx.performance_frequency = SDL_GetPerformanceFrequency();
 
 	SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_VULKAN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-	sdl_ctx.window = SDL_CreateWindow("Canadian Golf", 1200, 800, window_flags);
+	if (hidden)
+		window_flags |= SDL_WINDOW_HIDDEN;
+	sdl_ctx.window = SDL_CreateWindow("Canadian Golf", width, height, window_flags);
 	if (!sdl_ctx.window) {
 		sdl_log_error("SDL_CreateWindow failed: %s\n", SDL_GetError());
 		return false;

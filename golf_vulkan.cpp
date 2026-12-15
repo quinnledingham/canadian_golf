@@ -226,7 +226,19 @@ vk_create_device(Vk_Context *vk) {
 
   const char *extension = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 
+  VkPhysicalDeviceFeatures2 supported = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
+  vkGetPhysicalDeviceFeatures2(vk->physical_device, &supported);
+
+  VkPhysicalDeviceFeatures enabled = {};
+  enabled.samplerAnisotropy = supported.features.samplerAnisotropy;
+  if (enabled.samplerAnisotropy) {
+    VkPhysicalDeviceProperties properties;
+    vkGetPhysicalDeviceProperties(vk->physical_device, &properties);
+    vk->max_anisotropy = SDL_min(properties.limits.maxSamplerAnisotropy, 8.0f);
+  }
+
   VkDeviceCreateInfo create_info = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO };
+  create_info.pEnabledFeatures = &enabled;
   create_info.pNext = &features13;
   create_info.queueCreateInfoCount = 1;
   create_info.pQueueCreateInfos = &queue_info;
@@ -282,6 +294,94 @@ vk_destroy_swapchain_images(Vk_Context *vk) {
   vk->image_count = 0;
 }
 
+//
+// Buffers and images, each with its own allocation. There are only a handful.
+//
+
+internal bool8
+vk_allocate(Vk_Context *vk, VkMemoryRequirements requirements, VkMemoryPropertyFlags wanted, VkDeviceMemory *memory) {
+  VkPhysicalDeviceMemoryProperties properties;
+  vkGetPhysicalDeviceMemoryProperties(vk->physical_device, &properties);
+
+  for (u32 i = 0; i < properties.memoryTypeCount; i++) {
+    if ((requirements.memoryTypeBits & (1u << i)) && (properties.memoryTypes[i].propertyFlags & wanted) == wanted) {
+      VkMemoryAllocateInfo info = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+      info.allocationSize = requirements.size;
+      info.memoryTypeIndex = i;
+      return VK_CHECK(vkAllocateMemory(vk->device, &info, NULL, memory));
+    }
+  }
+
+  vk_log_error("no suitable memory type\n");
+  return false;
+}
+
+// host visible buffers come back mapped
+internal bool8
+vk_create_buffer(Vk_Context *vk, VkDeviceSize size, VkBufferUsageFlags usage, VkMemoryPropertyFlags properties, Vk_Buffer *out) {
+  VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+  info.size = size;
+  info.usage = usage;
+  if (!VK_CHECK(vkCreateBuffer(vk->device, &info, NULL, &out->buffer)))
+    return false;
+
+  VkMemoryRequirements requirements;
+  vkGetBufferMemoryRequirements(vk->device, out->buffer, &requirements);
+  if (!vk_allocate(vk, requirements, properties, &out->memory))
+    return false;
+  if (!VK_CHECK(vkBindBufferMemory(vk->device, out->buffer, out->memory, 0)))
+    return false;
+
+  if (properties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
+    return VK_CHECK(vkMapMemory(vk->device, out->memory, 0, size, 0, &out->mapped));
+  return true;
+}
+
+internal void
+vk_destroy_buffer(Vk_Context *vk, Vk_Buffer *buffer) {
+  vkDestroyBuffer(vk->device, buffer->buffer, NULL);
+  vkFreeMemory(vk->device, buffer->memory, NULL);
+  *buffer = {};
+}
+
+internal bool8
+vk_create_image(Vk_Context *vk, u32 width, u32 height, u32 mip_levels, VkSampleCountFlagBits samples,
+                VkFormat format, VkImageUsageFlags usage, VkImageAspectFlags aspect, Vk_Image *out) {
+  VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+  info.imageType = VK_IMAGE_TYPE_2D;
+  info.format = format;
+  info.extent = { width, height, 1 };
+  info.mipLevels = mip_levels;
+  info.arrayLayers = 1;
+  info.samples = samples;
+  info.tiling = VK_IMAGE_TILING_OPTIMAL;
+  info.usage = usage;
+  if (!VK_CHECK(vkCreateImage(vk->device, &info, NULL, &out->image)))
+    return false;
+
+  VkMemoryRequirements requirements;
+  vkGetImageMemoryRequirements(vk->device, out->image, &requirements);
+  if (!vk_allocate(vk, requirements, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &out->memory))
+    return false;
+  if (!VK_CHECK(vkBindImageMemory(vk->device, out->image, out->memory, 0)))
+    return false;
+
+  VkImageViewCreateInfo view_info = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+  view_info.image = out->image;
+  view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+  view_info.format = format;
+  view_info.subresourceRange = { aspect, 0, mip_levels, 0, 1 };
+  return VK_CHECK(vkCreateImageView(vk->device, &view_info, NULL, &out->view));
+}
+
+internal void
+vk_destroy_image(Vk_Context *vk, Vk_Image *image) {
+  vkDestroyImageView(vk->device, image->view, NULL);
+  vkDestroyImage(vk->device, image->image, NULL);
+  vkFreeMemory(vk->device, image->memory, NULL);
+  *image = {};
+}
+
 // Leaves the extent at 0 when the window is minimized.
 internal bool8
 vk_create_swapchain(Vk_Context *vk) {
@@ -319,6 +419,9 @@ vk_create_swapchain(Vk_Context *vk) {
   create_info.imageExtent = extent;
   create_info.imageArrayLayers = 1;
   create_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+  vk->can_capture = (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
+  if (vk->can_capture)
+    create_info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
   create_info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
   create_info.preTransform = capabilities.currentTransform;
   create_info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -366,7 +469,13 @@ vk_create_swapchain(Vk_Context *vk) {
       return false;
   }
 
-  return true;
+  vk_destroy_image(vk, &vk->color_target);
+  vk_destroy_image(vk, &vk->depth_target);
+  return vk_create_image(vk, extent.width, extent.height, 1, VK_SAMPLES, vk->surface_format.format,
+                         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT,
+                         VK_IMAGE_ASPECT_COLOR_BIT, &vk->color_target)
+      && vk_create_image(vk, extent.width, extent.height, 1, VK_SAMPLES, VK_DEPTH_FORMAT,
+                         VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, &vk->depth_target);
 }
 
 internal bool8
@@ -436,7 +545,8 @@ internal void
 vk_image_barrier(VkCommandBuffer cmd, VkImage image,
                  VkImageLayout old_layout, VkImageLayout new_layout,
                  VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
-                 VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) {
+                 VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access,
+                 VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT, u32 mip = 0, u32 mip_count = 1) {
   VkImageMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2 };
   barrier.srcStageMask = src_stage;
   barrier.srcAccessMask = src_access;
@@ -447,7 +557,7 @@ vk_image_barrier(VkCommandBuffer cmd, VkImage image,
   barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
   barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
   barrier.image = image;
-  barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+  barrier.subresourceRange = { aspect, mip, mip_count, 0, 1 };
 
   VkDependencyInfo dependency = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
   dependency.imageMemoryBarrierCount = 1;
@@ -456,7 +566,7 @@ vk_image_barrier(VkCommandBuffer cmd, VkImage image,
 }
 
 internal Vk_Frame_Result
-vk_draw_frame(Vk_Context *vk, Color_RGBA clear_color) {
+vk_begin_frame(Vk_Context *vk, Color_RGBA clear_color) {
   int width = 0, height = 0;
   SDL_GetWindowSizeInPixels(vk->window, &width, &height);
   if (SDL_GetWindowFlags(vk->window) & SDL_WINDOW_MINIMIZED)
@@ -473,8 +583,7 @@ vk_draw_frame(Vk_Context *vk, Color_RGBA clear_color) {
   if (!VK_CHECK(vkWaitForFences(vk->device, 1, &frame->in_flight, VK_TRUE, UINT64_MAX)))
     return VK_FRAME_FAILED;
 
-  u32 image_index = 0;
-  VkResult result = vkAcquireNextImageKHR(vk->device, vk->swapchain, UINT64_MAX, frame->image_acquired, VK_NULL_HANDLE, &image_index);
+  VkResult result = vkAcquireNextImageKHR(vk->device, vk->swapchain, UINT64_MAX, frame->image_acquired, VK_NULL_HANDLE, &vk->image_index);
   if (result == VK_ERROR_OUT_OF_DATE_KHR) {
     vk->swapchain_dirty = true;
     return VK_FRAME_RETRY;
@@ -482,7 +591,7 @@ vk_draw_frame(Vk_Context *vk, Color_RGBA clear_color) {
   if (result != VK_SUBOPTIMAL_KHR && !vk_check(result, "vkAcquireNextImageKHR"))
     return VK_FRAME_FAILED;
 
-  Vk_Swapchain_Image *image = &vk->images[image_index];
+  Vk_Swapchain_Image *image = &vk->images[vk->image_index];
 
   vkResetFences(vk->device, 1, &frame->in_flight);
   vkResetCommandPool(vk->device, frame->command_pool, 0);
@@ -493,32 +602,84 @@ vk_draw_frame(Vk_Context *vk, Color_RGBA clear_color) {
   if (!VK_CHECK(vkBeginCommandBuffer(cmd, &begin_info)))
     return VK_FRAME_FAILED;
 
-  // the source stage matches the acquire semaphore wait below
+  // the source stage matches the acquire semaphore wait in vk_end_frame()
   vk_image_barrier(cmd, image->image,
                    VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE,
                    VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 
+  // the targets are shared by the frames in flight, so wait for the last frame's writes
+  vk_image_barrier(cmd, vk->color_target.image,
+                   VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
+                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+  VkPipelineStageFlags2 depth_stages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+  vk_image_barrier(cmd, vk->depth_target.image,
+                   VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
+                   depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                   depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                   VK_IMAGE_ASPECT_DEPTH_BIT);
+
   Vector4 clear = cv4(clear_color);
   VkRenderingAttachmentInfo color_attachment = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
-  color_attachment.imageView = image->view;
+  color_attachment.imageView = vk->color_target.view;
   color_attachment.imageLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+  color_attachment.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+  color_attachment.resolveImageView = image->view;
+  color_attachment.resolveImageLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
   color_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-  color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+  color_attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
   color_attachment.clearValue.color = { { clear.r / 255.0f, clear.g / 255.0f, clear.b / 255.0f, clear.a / 255.0f } };
+
+  VkRenderingAttachmentInfo depth_attachment = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+  depth_attachment.imageView = vk->depth_target.view;
+  depth_attachment.imageLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+  depth_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+  depth_attachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+  depth_attachment.clearValue.depthStencil = { 1.0f, 0 };
 
   VkRenderingInfo rendering_info = { VK_STRUCTURE_TYPE_RENDERING_INFO };
   rendering_info.renderArea.extent = vk->extent;
   rendering_info.layerCount = 1;
   rendering_info.colorAttachmentCount = 1;
   rendering_info.pColorAttachments = &color_attachment;
+  rendering_info.pDepthAttachment = &depth_attachment;
 
   vkCmdBeginRendering(cmd, &rendering_info);
+
+  VkViewport viewport = { 0, 0, (float32)vk->extent.width, (float32)vk->extent.height, 0, 1 };
+  VkRect2D scissor = { { 0, 0 }, vk->extent };
+  vkCmdSetViewport(cmd, 0, 1, &viewport);
+  vkCmdSetScissor(cmd, 0, 1, &scissor);
+
+  return VK_FRAME_PRESENTED;
+}
+
+// Submits and presents what was recorded since vk_begin_frame().
+// With a capture buffer, the picture is also copied into it.
+internal Vk_Frame_Result
+vk_end_frame(Vk_Context *vk, Vk_Buffer *capture) {
+  Vk_Frame *frame = &vk->frames[vk->frame_index];
+  Vk_Swapchain_Image *image = &vk->images[vk->image_index];
+  VkCommandBuffer cmd = frame->command_buffer;
+
   vkCmdEndRendering(cmd);
 
-  vk_image_barrier(cmd, image->image,
-                   VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-                   VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+  VkImageLayout layout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+  if (capture) {
+    vk_image_barrier(cmd, image->image, layout, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    layout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+
+    VkBufferImageCopy region = {};
+    region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    region.imageExtent = { vk->extent.width, vk->extent.height, 1 };
+    vkCmdCopyImageToBuffer(cmd, image->image, layout, capture->buffer, 1, &region);
+  }
+
+  vk_image_barrier(cmd, image->image, layout, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                   VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
                    VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
 
   if (!VK_CHECK(vkEndCommandBuffer(cmd)))
@@ -551,11 +712,11 @@ vk_draw_frame(Vk_Context *vk, Color_RGBA clear_color) {
   present_info.pWaitSemaphores = &image->render_finished;
   present_info.swapchainCount = 1;
   present_info.pSwapchains = &vk->swapchain;
-  present_info.pImageIndices = &image_index;
+  present_info.pImageIndices = &vk->image_index;
 
   vk->frame_index = (vk->frame_index + 1) % VK_FRAMES_IN_FLIGHT;
 
-  result = vkQueuePresentKHR(vk->queue, &present_info);
+  VkResult result = vkQueuePresentKHR(vk->queue, &present_info);
   if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
     vk->swapchain_dirty = true;
     return VK_FRAME_RETRY;
@@ -578,6 +739,8 @@ vk_shutdown(Vk_Context *vk) {
       vkDestroyCommandPool(vk->device, vk->frames[i].command_pool, NULL);
     }
 
+    vk_destroy_image(vk, &vk->color_target);
+    vk_destroy_image(vk, &vk->depth_target);
     vk_destroy_swapchain_images(vk);
     vkDestroySwapchainKHR(vk->device, vk->swapchain, NULL);
     vkDestroyDevice(vk->device, NULL);

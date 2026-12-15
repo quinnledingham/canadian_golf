@@ -4,6 +4,7 @@ cd /d "%~dp0"
 
 set SDL_SDK=libs\SDL3-3.4.16
 set VK_HEADERS=libs\vulkan-headers-1.4.363
+set GLSLANG=libs\glslang-16.7.0\bin\glslang.exe
 
 :: find MSVC, unless this is already a developer command prompt
 where cl >nul 2>nul
@@ -25,10 +26,15 @@ if not exist build mkdir build
 :: C4201 (nameless struct/union) is how the math types are written.
 :: C4505 (unused static function) is expected when everything is one translation unit.
 set CF=/nologo /std:c++20 /W4 /WX /wd4201 /wd4505 /Zi /MD /GR- /EHs-c- /DDEBUG /D_CRT_SECURE_NO_WARNINGS
-set INCLUDES=/external:W0 /external:I ..\%SDL_SDK%\include /external:I ..\%VK_HEADERS%\include
+set INCLUDES=/I . /external:W0 /external:I ..\%SDL_SDK%\include /external:I ..\%VK_HEADERS%\include
 set LF=/INCREMENTAL:NO /SUBSYSTEM:CONSOLE ..\%SDL_SDK%\lib\x64\SDL3.lib
 
 pushd build
+:: shaders become headers that are compiled into golf.exe
+..\%GLSLANG% -V --quiet --vn scene_vert_spv -o scene.vert.h ..\assets\shaders\scene.vert
+if errorlevel 1 ( popd & exit /b 1 )
+..\%GLSLANG% -V --quiet --vn scene_frag_spv -o scene.frag.h ..\assets\shaders\scene.frag
+if errorlevel 1 ( popd & exit /b 1 )
 cl %CF% %INCLUDES% ..\golf_main.cpp /Fe:golf.exe /link %LF%
 set BUILD_RESULT=%errorlevel%
 if %BUILD_RESULT%==0 (

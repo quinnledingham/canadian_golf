@@ -111,6 +111,27 @@
 				<Path>golf_test.cpp</Path>
 			</File>
 			<File>
+				<Path>assets/shaders/scene.frag</Path>
+			</File>
+			<File>
+				<Path>assets/shaders/scene.vert</Path>
+			</File>
+			<File>
+				<Path>golf_app.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_assets.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_render.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_table.cpp</Path>
+			</File>
+			<File>
+				<Path>golf_table.h</Path>
+			</File>
+			<File>
 				<Path>todo.txt</Path>
 			</File>
 			<Folder>

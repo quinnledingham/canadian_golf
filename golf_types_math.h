@@ -244,6 +244,87 @@ orthographic_projection(float32 l, float32 r, float32 b, float32 t, float32 n, f
 }
 
 //
+// Camera. Matrices are stored by column, E[column][row], as the shaders read them.
+//
+
+inline Vector3
+normalized(const Vector3 &v) {
+	float32 len_sq = length_squared(v);
+	if (len_sq < EPSILON) return v;
+	return v * (1.0f / sqrtf(len_sq));
+}
+
+// applies b first, then a
+inline Matrix_4x4
+multiply(const Matrix_4x4 &a, const Matrix_4x4 &b) {
+	Matrix_4x4 result = {};
+	for (u32 column = 0; column < 4; column++) {
+		for (u32 row = 0; row < 4; row++) {
+			for (u32 k = 0; k < 4; k++) {
+				result.E[column][row] += a.E[k][row] * b.E[column][k];
+			}
+		}
+	}
+	return result;
+}
+
+inline Vector4
+transform_point(const Matrix_4x4 &m, Vector3 p) {
+	Vector4 result = {};
+	for (u32 row = 0; row < 4; row++) {
+		result.E[row] = m.E[0][row] * p.x + m.E[1][row] * p.y + m.E[2][row] * p.z + m.E[3][row];
+	}
+	return result;
+}
+
+inline Matrix_4x4
+translation_m4x4(Vector3 p) {
+	return { 1,0,0,0,  0,1,0,0,  0,0,1,0,  p.x,p.y,p.z,1 };
+}
+
+inline Matrix_4x4
+scale_m4x4(Vector3 s) {
+	return { s.x,0,0,0,  0,s.y,0,0,  0,0,s.z,0,  0,0,0,1 };
+}
+
+inline Matrix_4x4
+rotation_y_m4x4(float32 rad) {
+	float32 c = cosf(rad), s = sinf(rad);
+	return { c,0,-s,0,  0,1,0,0,  s,0,c,0,  0,0,0,1 };
+}
+
+inline Matrix_4x4
+rotation_z_m4x4(float32 rad) {
+	float32 c = cosf(rad), s = sinf(rad);
+	return { c,s,0,0,  -s,c,0,0,  0,0,1,0,  0,0,0,1 };
+}
+
+inline Matrix_4x4
+look_at(Vector3 eye, Vector3 target, Vector3 up) {
+	Vector3 f = normalized(target - eye);
+	Vector3 s = normalized(cross_product(f, up));
+	Vector3 u = cross_product(s, f);
+	return {
+		s.x, u.x, -f.x, 0,
+		s.y, u.y, -f.y, 0,
+		s.z, u.z, -f.z, 0,
+		-dot_product(s, eye), -dot_product(u, eye), dot_product(f, eye), 1
+	};
+}
+
+// for Vulkan's clip space: Y down, depth 0 to 1. aspect is width over height.
+inline Matrix_4x4
+perspective_vulkan(float32 fov_y, float32 aspect, float32 n, float32 f) {
+	float32 t = tanf(fov_y / 2.0f);
+	return {
+		1.0f / (aspect * t), 0, 0, 0,
+		0, -1.0f / t, 0, 0,
+		0, 0, f / (n - f), -1,
+		0, 0, (n * f) / (n - f), 0
+	};
+}
+
+//
 // Color_RGBA
 //
 

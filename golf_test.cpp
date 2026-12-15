@@ -1,14 +1,20 @@
-// golf_test.exe: checks the rules and bots. Built from the game core alone.
+// golf_test.exe: checks the rules, bots and table layout. No SDL or Vulkan.
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "golf_defines.h"
+#define app_log_error(...) printf(__VA_ARGS__)
+#include "golf_types.h"
+#include "golf_types_math.h"
 #include "golf_game.h"
+#include "golf_table.h"
 
 #include "golf_game.cpp"
 #include "golf_bot.cpp"
+#include "golf_table.cpp"
 
 global u32 checks_run;
 global u32 checks_failed;
@@ -606,6 +612,122 @@ test_games() {
   printf("bot beat a random player in %u of %u games\n", bot_wins, games);
 }
 
+//
+// Table layout
+//
+
+// do two cards lying flat overlap when seen from above?
+internal bool8
+cards_overlap(const Table_Card *a, const Table_Card *b) {
+  const Table_Card *cards[2] = { a, b };
+  Vector3 corners[2][4];
+  for (u32 n = 0; n < 2; n++) {
+    for (u32 i = 0; i < 4; i++) {
+      Vector3 offset = { (i & 1 ? 0.5f : -0.5f) * CARD_WIDTH, 0, (i & 2 ? 0.5f : -0.5f) * CARD_HEIGHT };
+      corners[n][i] = cards[n]->position + table_rotate(offset, cards[n]->yaw);
+    }
+  }
+
+  // rectangles are apart if some side of either one separates them
+  for (u32 n = 0; n < 2; n++) {
+    for (u32 side = 0; side < 2; side++) {
+      Vector3 axis = table_rotate(side ? Vector3{ 1, 0, 0 } : Vector3{ 0, 0, 1 }, cards[n]->yaw);
+      float32 low[2] = { 1e9f, 1e9f }, high[2] = { -1e9f, -1e9f };
+      for (u32 m = 0; m < 2; m++) {
+        for (u32 i = 0; i < 4; i++) {
+          float32 d = dot_product(corners[m][i], axis);
+          if (d < low[m]) low[m] = d;
+          if (d > high[m]) high[m] = d;
+        }
+      }
+      if (high[0] < low[1] || high[1] < low[0])
+        return false;
+    }
+  }
+  return true;
+}
+
+internal void
+test_table() {
+  Table_Layout layout;
+
+  for (u32 players = MIN_PLAYERS; players <= MAX_SEATS; players++) {
+    Golf_Game game = {};
+    for (u32 i = 0; i < players; i++) {
+      game_add_seat(&game, SEAT_BOT, "Bot");
+    }
+    Game_Events events;
+    game_start(&game, players, 1, &events);
+
+    // teeing off: the viewer can flip any of its cards, nothing else is lit
+    table_build_layout(&game, 0, &layout);
+    CHECK(layout.count == players * HAND_SIZE + 2);
+    for (u32 i = 0; i < layout.count; i++) {
+      const Table_Card *card = &layout.cards[i];
+      EXPECT(card->highlight == (card->id < HAND_SIZE));
+      if (card->roll != 0)
+        EXPECT(card->face == 0); // a face down card must not carry its value
+    }
+
+    // nothing on the table overlaps
+    for (u32 a = 0; a < layout.count; a++) {
+      for (u32 b = a + 1; b < layout.count; b++) {
+        EXPECT(!cards_overlap(&layout.cards[a], &layout.cards[b]));
+      }
+    }
+
+    // every hand is on screen, whatever the window shape and whoever is looking
+    float32 aspects[] = { 0.5f, 1.0f, 1.5f, 2.4f };
+    for (u32 a = 0; a < ARRAY_COUNT(aspects); a++) {
+      for (u32 viewer = 0; viewer < players; viewer++) {
+        Table_Camera camera = table_camera(&layout, layout.seat_yaw[viewer], aspects[a]);
+        float32 widest = 0;
+        for (u32 i = 0; i < players * HAND_SIZE; i++) {
+          Vector4 clip = transform_point(camera.view_projection, layout.cards[i].position);
+          EXPECT(clip.w > 0);
+          float32 x = fabsf(clip.x / clip.w), y = fabsf(clip.y / clip.w);
+          EXPECT(x < 1 && y < 1);
+          if (x > widest) widest = x;
+          if (y > widest) widest = y;
+        }
+        CHECK(widest > 0.6f); // and not lost in the distance
+      }
+    }
+
+    // the viewer's own hand is at the bottom of the screen
+    Table_Camera camera = table_camera(&layout, layout.seat_yaw[1], 1.5f);
+    Vector4 own = transform_point(camera.view_projection, layout.cards[HAND_SIZE].position);
+    CHECK(own.y / own.w > 0.2f); // positive is the lower half
+  }
+
+  // a drawn card is held up, and taking it from the deck lets it be discarded
+  Golf_Game game = {};
+  game_add_seat(&game, SEAT_BOT, "a");
+  game_add_seat(&game, SEAT_BOT, "b");
+  Game_Events events;
+  game_start(&game, 7, 1, &events);
+  for (u8 seat = 0; seat < 2; seat++) {
+    CHECK(game_apply(&game, { MOVE_FLIP, 0, seat }, &events));
+    CHECK(game_apply(&game, { MOVE_FLIP, 1, seat }, &events));
+  }
+  CHECK(game_apply(&game, { MOVE_DRAW_DECK, 0, game.active_seat }, &events));
+  table_build_layout(&game, game.active_seat, &layout);
+  CHECK(layout.count == 2 * HAND_SIZE + 3);
+  for (u32 i = 0; i < layout.count; i++) {
+    if (layout.cards[i].id == TABLE_DISCARD_PILE_ID)
+      CHECK(layout.cards[i].highlight);
+    if (layout.cards[i].id == TABLE_DRAW_PILE_ID)
+      CHECK(!layout.cards[i].highlight);
+    if (layout.cards[i].id == TABLE_HELD_CARD_ID)
+      CHECK(layout.cards[i].position.y > 0.5f && layout.cards[i].roll == 0);
+  }
+
+  // the Hole-in-One is the last picture in the atlas
+  Table_Card card = {};
+  table_set_face(&card, DECK_SIZE - 1);
+  CHECK(card.face == 13);
+}
+
 int main() {
   test_scoring();
   test_setup();
@@ -617,6 +739,7 @@ int main() {
   test_bot_choices();
   test_bots_do_not_peek();
   test_games();
+  test_table();
 
   printf("%u checks, %u failed\n", checks_run, checks_failed);
   return checks_failed ? 1 : 0;

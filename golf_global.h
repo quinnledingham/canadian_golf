@@ -5,6 +5,7 @@ global App_Input app_input = {};
 global int exit_code = 0;
 
 // palette
+global const Color_RGBA golf_table_surround = HexToRGBA(0x2D1D10FF);
 global const Color_RGBA golf_felt_green   = HexToRGBA(0x274D14FF);
 global const Color_RGBA golf_green        = HexToRGBA(0x005F19FF);
 global const Color_RGBA golf_light_green  = HexToRGBA(0x008723FF);

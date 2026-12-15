@@ -89,6 +89,10 @@ init_buttons() {
 	set(IN_TOGGLE_CAMERA, SDLK_C);
 	set(IN_RESET_GAME, SDLK_K);
 	set(IN_TOGGLE_WIREFRAME, SDLK_B);
+#ifdef DEBUG
+	set(IN_DEBUG_STEP, SDLK_SPACE);
+	set(IN_DEBUG_NEW_GAME, SDLK_N);
+#endif // DEBUG
 
 	set(IN_CARD_0, SDLK_Q);
 	set(IN_CARD_1, SDLK_W);

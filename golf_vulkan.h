@@ -17,6 +17,7 @@
   X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR) \
   X(vkGetPhysicalDeviceSurfaceFormatsKHR) \
   X(vkEnumerateDeviceExtensionProperties) \
+  X(vkGetPhysicalDeviceMemoryProperties) \
   X(vkCreateDevice) \
   X(vkGetDeviceProcAddr)
 
@@ -46,7 +47,44 @@
   X(vkEndCommandBuffer) \
   X(vkCmdPipelineBarrier2) \
   X(vkCmdBeginRendering) \
-  X(vkCmdEndRendering)
+  X(vkCmdEndRendering) \
+  X(vkQueueWaitIdle) \
+  X(vkCreateBuffer) \
+  X(vkDestroyBuffer) \
+  X(vkGetBufferMemoryRequirements) \
+  X(vkBindBufferMemory) \
+  X(vkAllocateMemory) \
+  X(vkFreeMemory) \
+  X(vkMapMemory) \
+  X(vkCreateImage) \
+  X(vkDestroyImage) \
+  X(vkGetImageMemoryRequirements) \
+  X(vkBindImageMemory) \
+  X(vkCreateSampler) \
+  X(vkDestroySampler) \
+  X(vkCreateShaderModule) \
+  X(vkDestroyShaderModule) \
+  X(vkCreatePipelineLayout) \
+  X(vkDestroyPipelineLayout) \
+  X(vkCreateGraphicsPipelines) \
+  X(vkDestroyPipeline) \
+  X(vkCreateDescriptorSetLayout) \
+  X(vkDestroyDescriptorSetLayout) \
+  X(vkCreateDescriptorPool) \
+  X(vkDestroyDescriptorPool) \
+  X(vkAllocateDescriptorSets) \
+  X(vkUpdateDescriptorSets) \
+  X(vkCmdBindPipeline) \
+  X(vkCmdBindDescriptorSets) \
+  X(vkCmdBindVertexBuffers) \
+  X(vkCmdPushConstants) \
+  X(vkCmdDraw) \
+  X(vkCmdSetViewport) \
+  X(vkCmdSetScissor) \
+  X(vkCmdCopyBuffer) \
+  X(vkCmdCopyBufferToImage) \
+  X(vkCmdCopyImageToBuffer) \
+  X(vkCmdBlitImage)
 
 #define VK_DECLARE_FUNCTION(name) global PFN_##name name;
 
@@ -62,6 +100,20 @@ global PFN_vkDestroyDebugUtilsMessengerEXT vkDestroyDebugUtilsMessengerEXT;
 
 #define VK_FRAMES_IN_FLIGHT 2
 #define VK_MAX_SWAPCHAIN_IMAGES 8
+#define VK_SAMPLES      VK_SAMPLE_COUNT_4_BIT // every Vulkan device supports 4x
+#define VK_DEPTH_FORMAT VK_FORMAT_D32_SFLOAT
+
+struct Vk_Buffer {
+  VkBuffer buffer;
+  VkDeviceMemory memory;
+  void *mapped; // only for host visible buffers
+};
+
+struct Vk_Image {
+  VkImage image;
+  VkDeviceMemory memory;
+  VkImageView view;
+};
 
 struct Vk_Frame {
   VkCommandPool command_pool;
@@ -93,9 +145,16 @@ struct Vk_Context {
   u32 image_count;
   Vk_Swapchain_Image images[VK_MAX_SWAPCHAIN_IMAGES];
   bool8 swapchain_dirty;
+  bool8 can_capture; // swapchain images can be copied from
+
+  // drawn into, then resolved into the swapchain image
+  Vk_Image color_target;
+  Vk_Image depth_target;
+  float32 max_anisotropy; // 0 if unsupported
 
   Vk_Frame frames[VK_FRAMES_IN_FLIGHT];
   u32 frame_index;
+  u32 image_index; // of the frame being recorded
 
 #ifdef DEBUG
   VkDebugUtilsMessengerEXT debug_messenger;

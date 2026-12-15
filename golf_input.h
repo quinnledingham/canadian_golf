@@ -49,6 +49,8 @@ enum Input_IDs {
 	IN_TOGGLE_CAMERA,
 	IN_RESET_GAME,
 	IN_TOGGLE_WIREFRAME,
+	IN_DEBUG_STEP,     // one bot move
+	IN_DEBUG_NEW_GAME, // with one more player
 
 	#endif // DEBUG
 
